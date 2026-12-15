@@ -1,6 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { BarChart3, Download, Users, Wallet } from 'lucide-react';
 import { DashboardLayout } from '../../components/layout/DashboardLayout';
+import {
+  FoodTypeBadge,
+  FoodTypeDot,
+  resolveExplicitFoodType,
+} from '../../components/common/FoodTypeBadge';
 import { Button, Card, EmptyState, SkeletonRows } from '../../components/common/UiPrimitives';
 import { useRestaurant } from '../../contexts/RestaurantContext';
 import { useToast } from '../../contexts/ToastContext';
@@ -13,7 +18,7 @@ import { listPayments } from '../../services/billingService';
 import { listCategories } from '../../services/menuService';
 import { listStaffActivity } from '../../services/staffService';
 import { listTables } from '../../services/tableService';
-import type { MenuCategory, PaymentRecord, RestaurantTable, StaffActivity } from '../../types';
+import type { FoodType, MenuCategory, PaymentRecord, RestaurantTable, StaffActivity } from '../../types';
 
 export function FinancePage() {
   const { activeRestaurant } = useRestaurant();
@@ -66,6 +71,9 @@ export function FinancePage() {
     const cardCollected = paidScoped
       .filter((p) => p.method === 'card_offline')
       .reduce((s, p) => s + p.amount, 0);
+    const otherCollected = paidScoped
+      .filter((p) => p.method === 'other')
+      .reduce((s, p) => s + p.amount, 0);
     const pendingTotal = scopedPayments
       .filter((p) => p.status === 'pending' || p.status === 'unverified')
       .reduce((s, p) => s + p.amount, 0);
@@ -84,6 +92,7 @@ export function FinancePage() {
       upiCollected,
       cashCollected,
       cardCollected,
+      otherCollected,
       pendingTotal,
       refundedTotal,
       discountsTotal,
@@ -96,12 +105,13 @@ export function FinancePage() {
   const handleExportCsv = () => {
     exportToCsv(
       `${activeRestaurant?.slug || 'restaurant'}-finance-${range}.csv`,
-      ['Payment ID', 'Order #', 'Table', 'Method', 'Status', 'Amount', 'Tax', 'Service Charge', 'Discount', 'UTR', 'Timestamp'],
+      ['Payment ID', 'Bill / Order #', 'Session ID', 'Table', 'Method', 'Status', 'Amount', 'Tax', 'Service Charge', 'Discount', 'UTR', 'Timestamp'],
       scopedPayments.map((p) => [
         p.id,
-        p.orderNumber,
+        p.billNumber || p.orderNumber,
+        p.sessionCode || '',
         p.tableNumber,
-        p.method,
+        p.method === 'card_offline' ? 'card' : p.method,
         p.status,
         p.amount,
         p.taxAmount,
@@ -167,6 +177,7 @@ export function FinancePage() {
               </p>
               <p className="mt-1 font-mono text-xs text-stone-600 tabular-nums">
                 Cash: {formatCurrency(ledger.cashCollected, currency)} · Card: {formatCurrency(ledger.cardCollected, currency)}
+                {ledger.otherCollected > 0 ? ` · Other: ${formatCurrency(ledger.otherCollected, currency)}` : ''}
               </p>
             </Card>
             <Card className="p-5">
@@ -219,6 +230,7 @@ export function ReportsPage() {
   const [reportType, setReportType] = useState<
     'sales' | 'orders' | 'items' | 'categories' | 'tables' | 'payments' | 'staff'
   >('sales');
+  const [itemFoodTypeFilter, setItemFoodTypeFilter] = useState<'all' | FoodType>('all');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
 
@@ -265,18 +277,45 @@ export function ReportsPage() {
   );
 
   const itemReport = useMemo(() => {
-    const map = new Map<string, { name: string; qty: number; revenue: number }>();
+    const map = new Map<
+      string,
+      { key: string; name: string; foodType: FoodType | null; qty: number; revenue: number }
+    >();
     for (const o of scopedOrders) {
       if (o.status === 'cancelled') continue;
       for (const i of o.items) {
-        const curr = map.get(i.name) ?? { name: i.name, qty: 0, revenue: 0 };
+        const resolved = resolveExplicitFoodType(i.foodType);
+        const key = `${i.name}::${resolved ?? 'unclassified'}`;
+        const curr = map.get(key) ?? {
+          key,
+          name: i.name,
+          foodType: resolved,
+          qty: 0,
+          revenue: 0,
+        };
         curr.qty += i.quantity;
         curr.revenue += i.lineTotal;
-        map.set(i.name, curr);
+        map.set(key, curr);
       }
     }
     return Array.from(map.values()).sort((a, b) => b.revenue - a.revenue);
   }, [scopedOrders]);
+
+  const filteredItemReport = useMemo(() => {
+    if (itemFoodTypeFilter === 'all') return itemReport;
+    return itemReport.filter((r) => r.foodType === itemFoodTypeFilter);
+  }, [itemReport, itemFoodTypeFilter]);
+
+  const itemReportTotals = useMemo(() => {
+    return filteredItemReport.reduce(
+      (acc, r) => ({
+        distinctItems: acc.distinctItems + 1,
+        qtySold: acc.qtySold + r.qty,
+        salesAmount: acc.salesAmount + r.revenue,
+      }),
+      { distinctItems: 0, qtySold: 0, salesAmount: 0 },
+    );
+  }, [filteredItemReport]);
 
   const categoryReport = useMemo(() => {
     const names = new Map(categories.map((c) => [c.id, c.name]));
@@ -309,9 +348,14 @@ export function ReportsPage() {
   const handleDownload = () => {
     if (reportType === 'items') {
       exportToCsv(
-        'food-item-report.csv',
-        ['Item', 'Quantity Sold', 'Revenue'],
-        itemReport.map((r) => [r.name, r.qty, r.revenue]),
+        `food-item-report-${itemFoodTypeFilter}.csv`,
+        ['Food Item', 'Food Type', 'Quantity Sold', 'Revenue'],
+        filteredItemReport.map((r) => [
+          r.name,
+          r.foodType === 'veg' ? 'Vegetarian' : r.foodType === 'nonVeg' ? 'Non-Vegetarian' : 'Unclassified',
+          r.qty,
+          r.revenue,
+        ]),
       );
     } else if (reportType === 'categories') {
       exportToCsv(
@@ -328,10 +372,12 @@ export function ReportsPage() {
     } else if (reportType === 'payments') {
       exportToCsv(
         'payment-report.csv',
-        ['Order #', 'Method', 'Status', 'Amount', 'UTR', 'Date'],
+        ['Bill / Order #', 'Session ID', 'Table', 'Method', 'Status', 'Amount', 'UTR', 'Date'],
         scopedPayments.map((p) => [
-          p.orderNumber,
-          p.method,
+          p.billNumber || p.orderNumber,
+          p.sessionCode || '',
+          p.tableNumber,
+          p.method === 'card_offline' ? 'card' : p.method,
           p.status,
           p.amount,
           p.upiReferenceId || '',
@@ -352,9 +398,10 @@ export function ReportsPage() {
     } else {
       exportToCsv(
         `${reportType}-report.csv`,
-        ['Order #', 'Table', 'Status', 'Payment', 'Subtotal', 'Tax', 'Total', 'Date'],
+        ['Order #', 'Session ID', 'Table', 'Status', 'Payment', 'Subtotal', 'Tax', 'Total', 'Date'],
         scopedOrders.map((o) => [
           o.orderNumber,
+          o.sessionCode || '',
           o.tableNumber,
           o.status,
           o.paymentStatus,
@@ -425,6 +472,7 @@ export function ReportsPage() {
               <thead className="border-b border-stone-200 bg-stone-50 text-stone-500">
                 <tr>
                   <th className="px-4 py-3">Order #</th>
+                  <th className="px-4 py-3">Session ID</th>
                   <th className="px-4 py-3">Table</th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3">Payment</th>
@@ -436,6 +484,7 @@ export function ReportsPage() {
                 {scopedOrders.map((o) => (
                   <tr key={o.id}>
                     <td className="px-4 py-3 font-mono font-semibold">#{o.orderNumber}</td>
+                    <td className="px-4 py-3 font-mono text-stone-600">{o.sessionCode || '—'}</td>
                     <td className="px-4 py-3">Table {o.tableNumber}</td>
                     <td className="px-4 py-3 capitalize">{o.status}</td>
                     <td className="px-4 py-3 capitalize">{o.paymentStatus}</td>
@@ -451,27 +500,96 @@ export function ReportsPage() {
         )}
 
         {reportType === 'items' && (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-stone-200 bg-stone-50 text-stone-500">
-                <tr>
-                  <th className="px-4 py-3">Food Item</th>
-                  <th className="px-4 py-3 text-right">Qty Sold</th>
-                  <th className="px-4 py-3 text-right">Revenue</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-stone-100">
-                {itemReport.map((r) => (
-                  <tr key={r.name}>
-                    <td className="px-4 py-3 font-medium">{r.name}</td>
-                    <td className="px-4 py-3 text-right font-mono tabular-nums">{r.qty}</td>
-                    <td className="px-4 py-3 text-right font-mono tabular-nums">
-                      {formatCurrency(r.revenue, currency)}
-                    </td>
+          <div>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 bg-stone-50/60 px-4 py-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setItemFoodTypeFilter('all')}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    itemFoodTypeFilter === 'all'
+                      ? 'border-[#131D18] bg-[#131D18] text-white'
+                      : 'border-stone-300 bg-white text-stone-700 hover:bg-stone-50'
+                  }`}
+                >
+                  All Items
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setItemFoodTypeFilter('veg')}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    itemFoodTypeFilter === 'veg'
+                      ? 'border-emerald-700 bg-emerald-50 text-emerald-900 ring-1 ring-emerald-600/30'
+                      : 'border-stone-300 bg-white text-stone-700 hover:bg-stone-50'
+                  }`}
+                >
+                  <FoodTypeDot foodType="veg" size="sm" />
+                  Vegetarian Items
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setItemFoodTypeFilter('nonVeg')}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    itemFoodTypeFilter === 'nonVeg'
+                      ? 'border-red-700 bg-red-50 text-red-900 ring-1 ring-red-600/30'
+                      : 'border-stone-300 bg-white text-stone-700 hover:bg-stone-50'
+                  }`}
+                >
+                  <FoodTypeDot foodType="nonVeg" size="sm" />
+                  Non-Vegetarian Items
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-4 text-xs">
+                <span className="text-stone-600">
+                  Items Sold: <strong className="font-mono text-stone-900">{itemReportTotals.distinctItems}</strong>
+                </span>
+                <span className="text-stone-600">
+                  Total Qty Sold: <strong className="font-mono text-stone-900">{itemReportTotals.qtySold}</strong>
+                </span>
+                <span className="text-stone-600">
+                  Total Sales:{' '}
+                  <strong className="font-mono text-stone-900 tabular-nums">
+                    {formatCurrency(itemReportTotals.salesAmount, currency)}
+                  </strong>
+                </span>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-stone-200 bg-stone-50 text-stone-500">
+                  <tr>
+                    <th className="px-4 py-3">Food Item</th>
+                    <th className="px-4 py-3">Food Type</th>
+                    <th className="px-4 py-3 text-right">Qty Sold</th>
+                    <th className="px-4 py-3 text-right">Revenue</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-stone-100">
+                  {filteredItemReport.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="px-4 py-8 text-center text-stone-500">
+                        No food items match this classification filter for the selected date range.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredItemReport.map((r) => (
+                      <tr key={r.key}>
+                        <td className="px-4 py-3 font-medium text-stone-900">{r.name}</td>
+                        <td className="px-4 py-3">
+                          <FoodTypeBadge foodType={r.foodType} size="sm" />
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono tabular-nums">{r.qty}</td>
+                        <td className="px-4 py-3 text-right font-mono tabular-nums">
+                          {formatCurrency(r.revenue, currency)}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
 
@@ -530,7 +648,8 @@ export function ReportsPage() {
             <table className="w-full text-left text-xs">
               <thead className="border-b border-stone-200 bg-stone-50 text-stone-500">
                 <tr>
-                  <th className="px-4 py-3">Order #</th>
+                  <th className="px-4 py-3">Bill / Order #</th>
+                  <th className="px-4 py-3">Session ID</th>
                   <th className="px-4 py-3">Method</th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3 text-right">Amount</th>
@@ -540,8 +659,11 @@ export function ReportsPage() {
               <tbody className="divide-y divide-stone-100">
                 {scopedPayments.map((p) => (
                   <tr key={p.id}>
-                    <td className="px-4 py-3 font-mono font-semibold">#{p.orderNumber}</td>
-                    <td className="px-4 py-3 uppercase">{p.method}</td>
+                    <td className="px-4 py-3 font-mono font-semibold">#{p.billNumber || p.orderNumber}</td>
+                    <td className="px-4 py-3 font-mono text-stone-600">{p.sessionCode || '—'}</td>
+                    <td className="px-4 py-3 uppercase">
+                      {p.method === 'card_offline' ? 'Card' : p.method}
+                    </td>
                     <td className="px-4 py-3 capitalize">{p.status}</td>
                     <td className="px-4 py-3 text-right font-mono tabular-nums">
                       {formatCurrency(p.amount, currency)}

@@ -1,5 +1,7 @@
 export type StaffRole = 'owner' | 'admin' | 'manager' | 'kitchen' | 'waiter' | 'cashier';
 
+export type FoodType = 'veg' | 'nonVeg';
+
 export type OrderStatus =
   | 'new'
   | 'accepted'
@@ -16,7 +18,11 @@ export type PaymentStatus =
   | 'partially_paid'
   | 'refunded';
 
-export type PaymentMethod = 'upi' | 'cash' | 'card_offline';
+export type PaymentMethod = 'upi' | 'cash' | 'card_offline' | 'other';
+
+export type TableSessionStatus = 'open' | 'closed';
+
+export type SessionBillingStatus = 'not_requested' | 'bill_requested' | 'paid';
 
 export type ServiceRequestType =
   | 'call_waiter'
@@ -129,6 +135,7 @@ export interface MenuItem {
   description: string;
   price: number;
   imageUrl: string;
+  foodType?: FoodType;
   isVeg: boolean;
   isAvailable: boolean;
   isBestseller: boolean;
@@ -152,6 +159,8 @@ export interface RestaurantTable {
   isActive: boolean;
   qrToken: string;
   currentOrderId?: string;
+  activeSessionId?: string;
+  activeSessionCode?: string;
   createdAt: string;
   updatedAt?: string;
 }
@@ -163,6 +172,9 @@ export interface TableTokenLookup {
   tableNumber: string;
   tableName: string;
   isActive: boolean;
+  activeSessionId?: string;
+  activeSessionCode?: string;
+  tableStatus?: TableStatus;
 }
 
 export interface OrderLineItem {
@@ -171,6 +183,7 @@ export interface OrderLineItem {
   categoryId: string;
   unitPrice: number;
   quantity: number;
+  foodType?: FoodType;
   isVeg: boolean;
   selectedVariant?: MenuVariant;
   selectedAddons: MenuAddon[];
@@ -186,6 +199,8 @@ export interface Order {
   tableCode: string;
   tableNumber: string;
   tableToken: string;
+  sessionId?: string;
+  sessionCode?: string;
   customerUid: string;
   customerName?: string;
   customerPhone?: string;
@@ -202,6 +217,93 @@ export interface Order {
   paymentStatus: PaymentStatus;
   notes?: string;
   createdAt: string;
+  updatedAt: string;
+}
+
+export interface TableSession {
+  id: string;
+  sessionCode: string;
+  restaurantId: string;
+  tableId: string;
+  tableCode: string;
+  tableNumber: string;
+  tableName: string;
+  tableToken: string;
+  status: TableSessionStatus;
+  billingStatus: SessionBillingStatus;
+  billId?: string;
+  billNumber?: string;
+  orderIds: string[];
+  orderCount: number;
+  totalAmount: number;
+  customerName?: string;
+  customerPhone?: string;
+  startedAt: string;
+  billRequestedAt?: string;
+  closedAt?: string;
+  paidAt?: string;
+  closedByUid?: string;
+  closedByName?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ConsolidatedBillOrderSummary {
+  orderId: string;
+  orderNumber: string;
+  itemSummary: string;
+  itemCount: number;
+  subtotal: number;
+  gstAmount: number;
+  serviceChargeAmount: number;
+  discountAmount: number;
+  totalAmount: number;
+  status: OrderStatus;
+  createdAt: string;
+}
+
+export interface ConsolidatedBill {
+  id: string;
+  billNumber: string;
+  restaurantId: string;
+  sessionId: string;
+  sessionCode: string;
+  tableId: string;
+  tableNumber: string;
+  tableToken: string;
+  orderIds: string[];
+  orderNumbers: string[];
+  orderSummaries: ConsolidatedBillOrderSummary[];
+  items: OrderLineItem[];
+  subtotal: number;
+  orderDiscountAmount: number;
+  sessionDiscountAmount: number;
+  discountAmount: number;
+  gstRateSnapshot: number;
+  gstAmount: number;
+  serviceChargeRateSnapshot: number;
+  serviceChargeAmount: number;
+  totalAmount: number;
+  status: PaymentStatus;
+  paymentMethod?: PaymentMethod;
+  paymentId?: string;
+  upiReferenceId?: string;
+  paidAt?: string;
+  paidByUid?: string;
+  paidByName?: string;
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SequenceCounter {
+  restaurantId: string;
+  dateKey: string;
+  orderSeq: number;
+  sessionSeq: number;
+  billSeq: number;
+  lastTableId?: string;
+  lastTableToken?: string;
   updatedAt: string;
 }
 
@@ -226,6 +328,10 @@ export interface PaymentRecord {
   restaurantId: string;
   orderId: string;
   orderNumber: string;
+  sessionId?: string;
+  sessionCode?: string;
+  billId?: string;
+  billNumber?: string;
   tableId: string;
   tableNumber: string;
   tableToken?: string;
@@ -270,6 +376,7 @@ export interface StaffActivity {
 export interface CartItem {
   cartKey: string;
   menuItem: MenuItem;
+  foodType?: FoodType;
   quantity: number;
   selectedVariant?: MenuVariant;
   selectedAddons: MenuAddon[];

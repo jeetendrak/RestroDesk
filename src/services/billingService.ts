@@ -143,10 +143,18 @@ export async function verifyOrUpdatePayment(params: {
       ...(params.notes !== undefined ? { notes: params.notes } : {}),
       updatedAt: now,
     });
-    batch.update(doc(db, `restaurants/${params.restaurantId}/orders/${params.payment.orderId}`), {
-      paymentStatus: params.newStatus,
-      updatedAt: now,
-    });
+    if (params.payment.billId) {
+      batch.update(doc(db, `restaurants/${params.restaurantId}/bills/${params.payment.billId}`), {
+        status: params.newStatus,
+        ...(params.notes !== undefined ? { notes: params.notes } : {}),
+        updatedAt: now,
+      });
+    } else {
+      batch.update(doc(db, `restaurants/${params.restaurantId}/orders/${params.payment.orderId}`), {
+        paymentStatus: params.newStatus,
+        updatedAt: now,
+      });
+    }
     const actId = `act_${generateRandomToken(10)}`;
     batch.set(doc(db, `restaurants/${params.restaurantId}/staffActivity/${actId}`), {
       id: actId,
@@ -155,7 +163,7 @@ export async function verifyOrUpdatePayment(params: {
       actorName: params.staffName,
       action: `payment_verified_${params.newStatus}`,
       targetId: params.payment.id,
-      details: `Updated payment #${params.payment.orderNumber} to ${params.newStatus}`,
+      details: `Updated payment #${params.payment.billNumber || params.payment.orderNumber} to ${params.newStatus}`,
       createdAt: now,
     });
     await batch.commit();

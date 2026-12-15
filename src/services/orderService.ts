@@ -5,14 +5,19 @@ import {
   limit,
   orderBy,
   query,
-  setDoc,
+  runTransaction,
   updateDoc,
   where,
 } from 'firebase/firestore';
 import { db } from '../lib/firebase/config';
 import { handleFirestoreError, OperationType } from '../lib/firebase/errors';
 import { calculateBillBreakdown, roundMoney } from '../lib/utils/currency';
-import { generateRandomToken } from '../lib/validation/schemas';
+import {
+  formatDateKeyCompact,
+  formatSequentialCode,
+  resolveNextCounterState,
+  syncOpenSessionTotals,
+} from './sessionService';
 import type {
   CartItem,
   MenuItem,
@@ -20,6 +25,8 @@ import type {
   OrderLineItem,
   OrderStatus,
   Restaurant,
+  SequenceCounter,
+  TableSession,
   TableTokenLookup,
 } from '../types';
 
@@ -64,13 +71,19 @@ export async function placeCustomerOrder(params: {
     const lineTotal = roundMoney(unitPrice * cart.quantity);
     maxPrep = Math.max(maxPrep, liveItem.prepTimeMins || 15);
 
+    const resolvedFoodType =
+      liveItem.foodType === 'veg' || liveItem.foodType === 'nonVeg'
+        ? liveItem.foodType
+        : undefined;
+
     lineItems.push({
       menuItemId: liveItem.id,
       name: liveItem.name,
       categoryId: liveItem.categoryId,
       unitPrice,
       quantity: cart.quantity,
-      isVeg: liveItem.isVeg,
+      ...(resolvedFoodType ? { foodType: resolvedFoodType } : {}),
+      isVeg: resolvedFoodType ? resolvedFoodType === 'veg' : Boolean(liveItem.isVeg),
       ...(cart.selectedVariant ? { selectedVariant: cart.selectedVariant } : {}),
       selectedAddons: validAddons,
       ...(cart.specialInstructions.trim()
@@ -90,46 +103,158 @@ export async function placeCustomerOrder(params: {
     discountAmount: 0,
   });
 
-  const orderId = `ord_${generateRandomToken(12)}`;
-  const shortNum = Math.floor(1000 + Math.random() * 9000);
-  const orderNumber = `RF-${shortNum}`;
-  const now = new Date().toISOString();
+  const cleanName = params.customerName?.trim().slice(0, 100) || '';
+  const cleanPhone = params.customerPhone?.trim().slice(0, 30) || '';
+  const cleanNotes = params.notes?.trim().slice(0, 400) || '';
 
-  const order: Order = {
-    id: orderId,
-    orderNumber,
-    restaurantId: params.restaurant.id,
-    tableId: params.table.tableId,
-    tableCode: params.table.tableCode,
-    tableNumber: params.table.tableNumber,
-    tableToken: params.tableToken,
-    customerUid: params.customerUid,
-    ...(params.customerName?.trim() ? { customerName: params.customerName.trim().slice(0, 100) } : {}),
-    ...(params.customerPhone?.trim() ? { customerPhone: params.customerPhone.trim().slice(0, 30) } : {}),
-    items: lineItems,
-    subtotal: breakdown.subtotal,
-    gstRateSnapshot: params.restaurant.gstEnabled ? params.restaurant.gstRate : 0,
-    gstAmount: breakdown.gstAmount,
-    serviceChargeRateSnapshot: params.restaurant.serviceChargeEnabled
-      ? params.restaurant.serviceChargeRate
-      : 0,
-    serviceChargeAmount: breakdown.serviceChargeAmount,
-    discountAmount: 0,
-    totalAmount: breakdown.totalAmount,
-    estimatedPrepMins: maxPrep,
-    status: 'new',
-    paymentStatus: 'pending',
-    ...(params.notes?.trim() ? { notes: params.notes.trim().slice(0, 400) } : {}),
-    createdAt: now,
-    updatedAt: now,
-  };
-
-  const path = `restaurants/${params.restaurant.id}/orders/${orderId}`;
+  const ordersPath = `restaurants/${params.restaurant.id}/orders`;
   try {
-    await setDoc(doc(db, path), order);
-    return order;
+    return await runTransaction(db, async (tx) => {
+      const tokenRef = doc(db, `restaurants/${params.restaurant.id}/tableTokens/${params.tableToken}`);
+      const tokenSnap = await tx.get(tokenRef);
+      if (!tokenSnap.exists()) {
+        throw new Error('This table QR token is invalid.');
+      }
+      const tokenData = tokenSnap.data() as TableTokenLookup;
+      if (!tokenData.isActive) {
+        throw new Error('This table QR is currently deactivated.');
+      }
+
+      let existingSession: TableSession | null = null;
+      if (tokenData.activeSessionId) {
+        const sessSnap = await tx.get(
+          doc(db, `restaurants/${params.restaurant.id}/tableSessions/${tokenData.activeSessionId}`),
+        );
+        if (sessSnap.exists()) {
+          const candidate = sessSnap.data() as TableSession;
+          if (candidate.status === 'open' && candidate.billingStatus !== 'paid') {
+            existingSession = candidate;
+          }
+        }
+      }
+
+      const counterRef = doc(db, `restaurants/${params.restaurant.id}/counters/seq`);
+      const counterSnap = await tx.get(counterRef);
+      const prevCounter = counterSnap.exists()
+        ? (counterSnap.data() as SequenceCounter)
+        : undefined;
+
+      const now = new Date().toISOString();
+      const todayKey = formatDateKeyCompact(now, params.restaurant.timezone);
+      const needsNewSession = !existingSession;
+
+      const counterState = resolveNextCounterState(
+        prevCounter,
+        params.restaurant.id,
+        todayKey,
+        { order: 1, session: needsNewSession ? 1 : 0 },
+        now,
+        { tableId: tokenData.tableId, tableToken: params.tableToken },
+      );
+
+      const orderNumber = formatSequentialCode('ORD', counterState.dateKey, counterState.orderSeq);
+      const orderId = orderNumber;
+
+      let sessionId: string;
+      let sessionCode: string;
+
+      if (existingSession) {
+        sessionId = existingSession.id;
+        sessionCode = existingSession.sessionCode;
+      } else {
+        sessionCode = formatSequentialCode('SES', counterState.dateKey, counterState.sessionSeq);
+        sessionId = sessionCode;
+      }
+
+      const order: Order = {
+        id: orderId,
+        orderNumber,
+        restaurantId: params.restaurant.id,
+        tableId: tokenData.tableId,
+        tableCode: tokenData.tableCode,
+        tableNumber: tokenData.tableNumber,
+        tableToken: params.tableToken,
+        sessionId,
+        sessionCode,
+        customerUid: params.customerUid,
+        ...(cleanName ? { customerName: cleanName } : {}),
+        ...(cleanPhone ? { customerPhone: cleanPhone } : {}),
+        items: lineItems,
+        subtotal: breakdown.subtotal,
+        gstRateSnapshot: params.restaurant.gstEnabled ? params.restaurant.gstRate : 0,
+        gstAmount: breakdown.gstAmount,
+        serviceChargeRateSnapshot: params.restaurant.serviceChargeEnabled
+          ? params.restaurant.serviceChargeRate
+          : 0,
+        serviceChargeAmount: breakdown.serviceChargeAmount,
+        discountAmount: 0,
+        totalAmount: breakdown.totalAmount,
+        estimatedPrepMins: maxPrep,
+        status: 'new',
+        paymentStatus: 'pending',
+        ...(cleanNotes ? { notes: cleanNotes } : {}),
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      const sessionRef = doc(db, `restaurants/${params.restaurant.id}/tableSessions/${sessionId}`);
+
+      tx.set(counterRef, counterState.nextCounter);
+
+      if (existingSession) {
+        const nextOrderIds = [...(existingSession.orderIds || []), orderId];
+        tx.update(sessionRef, {
+          orderIds: nextOrderIds,
+          orderCount: nextOrderIds.length,
+          totalAmount: roundMoney((existingSession.totalAmount || 0) + order.totalAmount),
+          ...(cleanName && !existingSession.customerName ? { customerName: cleanName } : {}),
+          ...(cleanPhone && !existingSession.customerPhone ? { customerPhone: cleanPhone } : {}),
+          updatedAt: now,
+        });
+      } else {
+        const newSession: TableSession = {
+          id: sessionId,
+          sessionCode,
+          restaurantId: params.restaurant.id,
+          tableId: tokenData.tableId,
+          tableCode: tokenData.tableCode,
+          tableNumber: tokenData.tableNumber,
+          tableName: tokenData.tableName,
+          tableToken: params.tableToken,
+          status: 'open',
+          billingStatus: 'not_requested',
+          orderIds: [orderId],
+          orderCount: 1,
+          totalAmount: order.totalAmount,
+          ...(cleanName ? { customerName: cleanName } : {}),
+          ...(cleanPhone ? { customerPhone: cleanPhone } : {}),
+          startedAt: now,
+          createdAt: now,
+          updatedAt: now,
+        };
+        tx.set(sessionRef, newSession);
+      }
+
+      tx.set(doc(db, `${ordersPath}/${orderId}`), order);
+
+      tx.update(tokenRef, {
+        activeSessionId: sessionId,
+        activeSessionCode: sessionCode,
+        tableStatus: 'occupied',
+      });
+
+      tx.update(doc(db, `restaurants/${params.restaurant.id}/tables/${tokenData.tableId}`), {
+        status: 'occupied',
+        activeSessionId: sessionId,
+        activeSessionCode: sessionCode,
+        currentOrderId: orderId,
+        updatedAt: now,
+      });
+
+      return order;
+    });
   } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, path);
+    handleFirestoreError(error, OperationType.CREATE, ordersPath);
   }
 }
 
@@ -153,6 +278,7 @@ export async function updateOrderStatus(
   restaurantId: string,
   orderId: string,
   status: OrderStatus,
+  sessionId?: string,
 ): Promise<void> {
   const path = `restaurants/${restaurantId}/orders/${orderId}`;
   try {
@@ -160,6 +286,9 @@ export async function updateOrderStatus(
       status,
       updatedAt: new Date().toISOString(),
     });
+    if (sessionId) {
+      void syncOpenSessionTotals({ restaurantId, sessionId });
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -198,6 +327,9 @@ export async function updateOrderByStaff(
       ...(updates.status !== undefined ? { status: updates.status } : {}),
       updatedAt: new Date().toISOString(),
     });
+    if (order.sessionId) {
+      await syncOpenSessionTotals({ restaurantId, sessionId: order.sessionId });
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }

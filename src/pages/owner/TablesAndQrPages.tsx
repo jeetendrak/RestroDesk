@@ -1,6 +1,8 @@
-import React, { useEffect, useState } from 'react';
-import { ExternalLink, Pencil, Plus, QrCode, RefreshCw, Table2, Trash2 } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { ClipboardList, ExternalLink, Pencil, Plus, QrCode, Receipt, RefreshCw, Table2, Trash2 } from 'lucide-react';
 import { DashboardLayout } from '../../components/layout/DashboardLayout';
+import { FoodTypeBadge } from '../../components/common/FoodTypeBadge';
 import { QrCodeDisplay } from '../../components/common/QrCodeDisplay';
 import { RestaurantLogo } from '../../components/common/RestaurantLogo';
 import {
@@ -17,7 +19,10 @@ import {
 import { useRestaurant } from '../../contexts/RestaurantContext';
 import { useToast } from '../../contexts/ToastContext';
 import { useRealtimeOrders } from '../../hooks/useRealtimeOrders';
+import { useRealtimeTableSessions } from '../../hooks/useRealtimeTableSessions';
 import { formatReadableFirebaseError } from '../../lib/firebase/errors';
+import { formatCurrency } from '../../lib/utils/currency';
+import { formatTimestamp } from '../../lib/utils/timezone';
 import {
   createTable,
   deleteTable,
@@ -25,7 +30,7 @@ import {
   regenerateTableToken,
   updateTable,
 } from '../../services/tableService';
-import type { RestaurantTable, TableStatus } from '../../types';
+import type { RestaurantTable, TableSession, TableStatus } from '../../types';
 
 function buildTableQrUrl(slug: string, tableCode: string, token: string): string {
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
@@ -33,13 +38,14 @@ function buildTableQrUrl(slug: string, tableCode: string, token: string): string
 }
 
 export function TablesPage() {
-  const { activeRestaurant } = useRestaurant();
+  const { activeRestaurant, permissions } = useRestaurant();
   const { showToast } = useToast();
   const [tables, setTables] = useState<RestaurantTable[]>([]);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<RestaurantTable | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<RestaurantTable | null>(null);
+  const [inspectingSession, setInspectingSession] = useState<TableSession | null>(null);
 
   const [tableNumber, setTableNumber] = useState('');
   const [name, setName] = useState('');
@@ -52,7 +58,13 @@ export function TablesPage() {
   const { orders } = useRealtimeOrders({
     restaurantId: activeRestaurant?.id,
     enabled: Boolean(activeRestaurant?.id),
-    maxLimit: 100,
+    maxLimit: 150,
+  });
+
+  const { sessions } = useRealtimeTableSessions({
+    restaurantId: activeRestaurant?.id,
+    enabled: Boolean(activeRestaurant?.id),
+    maxLimit: 120,
   });
 
   const load = async () => {
@@ -70,6 +82,25 @@ export function TablesPage() {
   useEffect(() => {
     void load();
   }, [activeRestaurant?.id]);
+
+  // Map each table to its active OPEN session only (closed sessions never show as active)
+  const openSessionByTableId = useMemo(() => {
+    const map = new Map<string, TableSession>();
+    for (const sess of sessions) {
+      if (sess.status === 'open' && sess.billingStatus !== 'paid' && !map.has(sess.tableId)) {
+        map.set(sess.tableId, sess);
+      }
+    }
+    return map;
+  }, [sessions]);
+
+  const inspectingOrders = useMemo(() => {
+    if (!inspectingSession) return [];
+    const idSet = new Set(inspectingSession.orderIds || []);
+    return orders
+      .filter((o) => idSet.has(o.id) || o.sessionId === inspectingSession.id)
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  }, [inspectingSession, orders]);
 
   const openNew = () => {
     setEditing(null);
@@ -141,6 +172,9 @@ export function TablesPage() {
     }
   };
 
+  const currency = activeRestaurant?.currency || 'INR';
+  const tz = activeRestaurant?.timezone || 'Asia/Kolkata';
+
   return (
     <DashboardLayout
       title="Tables"
@@ -163,12 +197,29 @@ export function TablesPage() {
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {tables.map((t) => {
-            const activeOrdersForTable = orders.filter(
-              (o) =>
-                o.tableId === t.id &&
-                o.status !== 'completed' &&
-                o.status !== 'cancelled',
-            );
+            const activeSession = openSessionByTableId.get(t.id) || null;
+            const sessionOrders = activeSession
+              ? orders.filter(
+                  (o) =>
+                    o.status !== 'cancelled' &&
+                    (o.sessionId === activeSession.id ||
+                      (activeSession.orderIds || []).includes(o.id)),
+                )
+              : [];
+            const liveOrderCount = activeSession
+              ? Math.max(activeSession.orderCount, sessionOrders.length)
+              : 0;
+            const liveSessionTotal =
+              sessionOrders.length > 0
+                ? sessionOrders.reduce((s, o) => s + o.totalAmount, 0)
+                : activeSession?.totalAmount || 0;
+            const displayStatus = !t.isActive
+              ? 'cancelled'
+              : activeSession
+                ? 'occupied'
+                : t.status === 'occupied'
+                  ? 'available'
+                  : t.status;
             const qrUrl = activeRestaurant
               ? buildTableQrUrl(activeRestaurant.slug, t.tableCode, t.qrToken)
               : '';
@@ -185,18 +236,53 @@ export function TablesPage() {
                         {t.name}
                       </h3>
                     </div>
-                    <StatusText status={t.isActive ? t.status : 'cancelled'} />
+                    <StatusText status={displayStatus} />
                   </div>
 
-                  <div className="mt-3 rounded-xl bg-stone-50 px-3 py-2 text-xs text-stone-600">
-                    {activeOrdersForTable.length > 0 ? (
-                      <span>
-                        Active Order: <strong className="font-mono">#{activeOrdersForTable[0].orderNumber}</strong> ({activeOrdersForTable[0].status})
-                      </span>
-                    ) : (
-                      <span>No open table orders</span>
-                    )}
-                  </div>
+                  {activeSession ? (
+                    <div className="mt-3 rounded-xl border border-amber-200/70 bg-[#FAF7F0] p-3 text-xs space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono font-semibold text-stone-900">
+                          {activeSession.sessionCode}
+                        </span>
+                        <StatusText status={activeSession.billingStatus} />
+                      </div>
+                      <div className="flex items-center justify-between text-stone-600">
+                        <span>
+                          {liveOrderCount} order{liveOrderCount === 1 ? '' : 's'}
+                        </span>
+                        <span className="font-mono font-semibold text-stone-900 tabular-nums">
+                          {formatCurrency(liveSessionTotal, currency)}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-stone-500">
+                        Started {formatTimestamp(activeSession.startedAt, tz)}
+                      </p>
+                      <div className="pt-1 flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setInspectingSession(activeSession)}
+                          className="inline-flex items-center gap-1 font-semibold text-[#131D18] hover:underline"
+                        >
+                          <ClipboardList className="h-3.5 w-3.5" />
+                          View Session & Orders
+                        </button>
+                        {permissions.canAccessBilling && (
+                          <Link
+                            to={`/dashboard/billing?sessionId=${activeSession.id}`}
+                            className="inline-flex items-center gap-1 font-semibold text-[#8E671F] hover:underline"
+                          >
+                            <Receipt className="h-3.5 w-3.5" />
+                            Billing
+                          </Link>
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="mt-3 rounded-xl bg-stone-50 px-3 py-2.5 text-xs text-stone-500">
+                      No active dining session · Ready for next guest
+                    </div>
+                  )}
                 </div>
 
                 <div className="mt-4 pt-3 border-t border-stone-100 flex items-center justify-between gap-2">
@@ -229,6 +315,92 @@ export function TablesPage() {
           })}
         </div>
       )}
+
+      {/* Inspect Active Table Session Modal */}
+      <Modal
+        open={Boolean(inspectingSession)}
+        onClose={() => setInspectingSession(null)}
+        title={`Active Session · ${inspectingSession?.tableName || ''}`}
+        subtitle={
+          inspectingSession
+            ? `Session ${inspectingSession.sessionCode} · Started ${formatTimestamp(inspectingSession.startedAt, tz)}`
+            : ''
+        }
+        maxWidth="max-w-xl"
+      >
+        {inspectingSession && (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#FAF7F0] p-3 text-xs">
+              <div>
+                <p className="text-stone-500">Billing Status</p>
+                <div className="mt-0.5">
+                  <StatusText status={inspectingSession.billingStatus} />
+                </div>
+              </div>
+              <div className="text-right">
+                <p className="text-stone-500">Session Total</p>
+                <p className="font-mono text-base font-bold text-stone-900 tabular-nums">
+                  {formatCurrency(
+                    inspectingOrders.filter((o) => o.status !== 'cancelled').reduce((s, o) => s + o.totalAmount, 0) ||
+                      inspectingSession.totalAmount,
+                    currency,
+                  )}
+                </p>
+              </div>
+            </div>
+
+            {inspectingOrders.length === 0 ? (
+              <p className="py-6 text-center text-xs text-stone-500">
+                Loading orders in this session...
+              </p>
+            ) : (
+              <div className="divide-y divide-stone-100 rounded-xl border border-stone-200">
+                {inspectingOrders.map((ord) => (
+                  <div key={ord.id} className="p-3.5 text-xs space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono font-bold text-stone-900">#{ord.orderNumber}</span>
+                      <div className="flex items-center gap-2.5">
+                        <StatusText status={ord.status} />
+                        <span className="font-mono font-semibold text-stone-900 tabular-nums">
+                          {formatCurrency(ord.totalAmount, currency)}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="space-y-1 text-stone-700">
+                      {ord.items.map((i, idx) => (
+                        <div key={idx} className="flex items-center gap-1.5">
+                          <FoodTypeBadge foodType={i.foodType} size="sm" />
+                          <span>
+                            {i.quantity}x {i.name}
+                            {i.selectedVariant ? ` (${i.selectedVariant.name})` : ''}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                    <p className="text-[11px] text-stone-400">
+                      {formatTimestamp(ord.createdAt, tz)}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="outline" onClick={() => setInspectingSession(null)}>
+                Close
+              </Button>
+              {permissions.canAccessBilling && (
+                <Link to={`/dashboard/billing?sessionId=${inspectingSession.id}`}>
+                  <Button type="button" variant="primary">
+                    <Receipt className="h-3.5 w-3.5" />
+                    Open Consolidated Billing
+                  </Button>
+                </Link>
+              )}
+            </div>
+          </div>
+        )}
+      </Modal>
 
       <Modal
         open={modalOpen}

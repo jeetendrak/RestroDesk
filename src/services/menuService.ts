@@ -13,7 +13,7 @@ import {
 import { db } from '../lib/firebase/config';
 import { handleFirestoreError, OperationType } from '../lib/firebase/errors';
 import { generateRandomToken } from '../lib/validation/schemas';
-import type { MenuCategory, MenuItem } from '../types';
+import type { FoodType, MenuCategory, MenuItem } from '../types';
 
 export async function listCategories(restaurantId: string): Promise<MenuCategory[]> {
   const path = `restaurants/${restaurantId}/categories`;
@@ -126,6 +126,23 @@ export async function toggleMenuItemAvailability(
   try {
     await updateDoc(doc(db, path), {
       isAvailable,
+      updatedAt: new Date().toISOString(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function classifyMenuItemFoodType(
+  restaurantId: string,
+  itemId: string,
+  foodType: FoodType,
+): Promise<void> {
+  const path = `restaurants/${restaurantId}/menuItems/${itemId}`;
+  try {
+    await updateDoc(doc(db, path), {
+      foodType,
+      isVeg: foodType === 'veg',
       updatedAt: new Date().toISOString(),
     });
   } catch (error) {

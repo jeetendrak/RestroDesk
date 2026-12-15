@@ -77,12 +77,18 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         params.specialInstructions,
       );
 
+      const explicitFoodType =
+        params.menuItem.foodType === 'veg' || params.menuItem.foodType === 'nonVeg'
+          ? params.menuItem.foodType
+          : undefined;
+
       setItems((prev) => {
         const existingIdx = prev.findIndex((i) => i.cartKey === cartKey);
         if (existingIdx >= 0) {
           const updated = [...prev];
           updated[existingIdx] = {
             ...updated[existingIdx],
+            ...(explicitFoodType ? { foodType: explicitFoodType } : {}),
             quantity: updated[existingIdx].quantity + params.quantity,
           };
           return updated;
@@ -92,6 +98,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           {
             cartKey,
             menuItem: params.menuItem,
+            ...(explicitFoodType ? { foodType: explicitFoodType } : {}),
             quantity: params.quantity,
             selectedVariant: params.selectedVariant,
             selectedAddons: params.selectedAddons,

@@ -34,6 +34,10 @@ service cloud.firestore {
       return slug is string && slug.size() >= 1 && slug.size() <= 80 && slug.matches('^[a-z0-9\\-]+$');
     }
 
+    function isValidFoodType(value) {
+      return value is string && (value in ['veg', 'nonVeg']);
+    }
+
     function isPlatformAdmin() {
       return isNonAnonSignedIn()
         && request.auth.token.email_verified == true
@@ -143,10 +147,10 @@ service cloud.firestore {
     }
 
     function isValidMenuItem(data, restaurantId, itemId) {
-      return data.keys().hasAll(['id', 'restaurantId', 'categoryId', 'name', 'price', 'isVeg', 'isAvailable', 'createdAt', 'updatedAt'])
+      return data.keys().hasAll(['id', 'restaurantId', 'categoryId', 'name', 'price', 'isAvailable', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly([
           'id', 'restaurantId', 'categoryId', 'name', 'description', 'price', 'imageUrl',
-          'isVeg', 'isAvailable', 'isBestseller', 'isRecommended', 'prepTimeMins',
+          'foodType', 'isVeg', 'isAvailable', 'isBestseller', 'isRecommended', 'prepTimeMins',
           'variants', 'addons', 'createdAt', 'updatedAt'
         ])
         && data.id == itemId
@@ -154,13 +158,18 @@ service cloud.firestore {
         && isValidId(data.categoryId)
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
         && data.price is number && data.price >= 0 && data.price <= 1000000
-        && data.isVeg is bool
+        && (!('foodType' in data) || isValidFoodType(data.foodType))
+        && (!('isVeg' in data) || data.isVeg is bool)
         && data.isAvailable is bool;
     }
 
     function isValidTable(data, restaurantId, tableId) {
       return data.keys().hasAll(['id', 'restaurantId', 'tableCode', 'tableNumber', 'name', 'capacity', 'status', 'isActive', 'qrToken', 'createdAt'])
-        && data.keys().hasOnly(['id', 'restaurantId', 'tableCode', 'tableNumber', 'name', 'capacity', 'location', 'status', 'isActive', 'qrToken', 'currentOrderId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'restaurantId', 'tableCode', 'tableNumber', 'name', 'capacity', 'location',
+          'status', 'isActive', 'qrToken', 'currentOrderId', 'activeSessionId',
+          'activeSessionCode', 'createdAt', 'updatedAt'
+        ])
         && data.id == tableId
         && data.restaurantId == restaurantId
         && isValidId(data.tableCode)
@@ -169,16 +178,25 @@ service cloud.firestore {
         && data.capacity is number && data.capacity >= 1 && data.capacity <= 100
         && (data.status in ['available', 'occupied', 'reserved', 'cleaning'])
         && data.isActive is bool
-        && isValidId(data.qrToken);
+        && isValidId(data.qrToken)
+        && (!('activeSessionId' in data) || (data.activeSessionId is string && data.activeSessionId.size() <= 128))
+        && (!('activeSessionCode' in data) || (data.activeSessionCode is string && data.activeSessionCode.size() <= 40))
+        && (!('currentOrderId' in data) || (data.currentOrderId is string && data.currentOrderId.size() <= 128));
     }
 
     function isValidTableTokenDoc(data, restaurantId, tokenId) {
       return data.keys().hasAll(['restaurantId', 'tableId', 'tableCode', 'tableNumber', 'tableName', 'isActive'])
-        && data.keys().hasOnly(['restaurantId', 'tableId', 'tableCode', 'tableNumber', 'tableName', 'isActive'])
+        && data.keys().hasOnly([
+          'restaurantId', 'tableId', 'tableCode', 'tableNumber', 'tableName',
+          'isActive', 'activeSessionId', 'activeSessionCode', 'tableStatus'
+        ])
         && isValidId(tokenId)
         && data.restaurantId == restaurantId
         && isValidId(data.tableId)
-        && data.isActive is bool;
+        && data.isActive is bool
+        && (!('activeSessionId' in data) || (data.activeSessionId is string && data.activeSessionId.size() <= 128))
+        && (!('activeSessionCode' in data) || (data.activeSessionCode is string && data.activeSessionCode.size() <= 40))
+        && (!('tableStatus' in data) || (data.tableStatus in ['available', 'occupied', 'reserved', 'cleaning']));
     }
 
     function isValidOrder(data, restaurantId, orderId) {
@@ -190,7 +208,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'id', 'orderNumber', 'restaurantId', 'tableId', 'tableCode', 'tableNumber',
-          'tableToken', 'customerUid', 'customerName', 'customerPhone', 'items',
+          'tableToken', 'sessionId', 'sessionCode', 'customerUid', 'customerName', 'customerPhone', 'items',
           'subtotal', 'gstRateSnapshot', 'gstAmount', 'serviceChargeRateSnapshot',
           'serviceChargeAmount', 'discountAmount', 'totalAmount', 'estimatedPrepMins',
           'status', 'paymentStatus', 'notes', 'createdAt', 'updatedAt'
@@ -200,11 +218,118 @@ service cloud.firestore {
         && isValidId(data.tableId)
         && isValidId(data.tableToken)
         && isValidId(data.customerUid)
+        && (!('sessionId' in data) || isValidId(data.sessionId))
+        && (!('sessionCode' in data) || isValidId(data.sessionCode))
         && data.items is list && data.items.size() >= 1 && data.items.size() <= 50
+        && (!('foodType' in data.items[0]) || isValidFoodType(data.items[0].foodType))
         && data.subtotal is number && data.subtotal >= 0
         && data.totalAmount is number && data.totalAmount >= 0
         && (data.status in ['new', 'accepted', 'preparing', 'ready', 'served', 'completed', 'cancelled'])
         && (data.paymentStatus in ['pending', 'unverified', 'paid', 'partially_paid', 'refunded']);
+    }
+
+    function isValidTableSession(data, restaurantId, sessionId) {
+      return data.keys().hasAll([
+          'id', 'sessionCode', 'restaurantId', 'tableId', 'tableCode', 'tableNumber',
+          'tableName', 'tableToken', 'status', 'billingStatus', 'orderIds', 'orderCount',
+          'totalAmount', 'startedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'sessionCode', 'restaurantId', 'tableId', 'tableCode', 'tableNumber',
+          'tableName', 'tableToken', 'status', 'billingStatus', 'billId', 'billNumber',
+          'orderIds', 'orderCount', 'totalAmount', 'customerName', 'customerPhone',
+          'startedAt', 'billRequestedAt', 'closedAt', 'paidAt', 'closedByUid',
+          'closedByName', 'createdAt', 'updatedAt'
+        ])
+        && data.id == sessionId
+        && data.restaurantId == restaurantId
+        && isValidId(data.sessionCode)
+        && isValidId(data.tableId)
+        && isValidId(data.tableCode)
+        && isValidId(data.tableToken)
+        && data.tableNumber is string && data.tableNumber.size() >= 1 && data.tableNumber.size() <= 30
+        && data.tableName is string && data.tableName.size() >= 1 && data.tableName.size() <= 60
+        && (data.status in ['open', 'closed'])
+        && (data.billingStatus in ['not_requested', 'bill_requested', 'paid'])
+        && data.orderIds is list && data.orderIds.size() <= 100
+        && (data.orderIds.size() == 0 || data.orderIds[0] is string)
+        && data.orderCount is number && data.orderCount >= 0 && data.orderCount <= 100
+        && data.totalAmount is number && data.totalAmount >= 0
+        && data.startedAt is string && data.startedAt.size() >= 1 && data.startedAt.size() <= 64
+        && data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64
+        && (!('billId' in data) || isValidId(data.billId))
+        && (!('billNumber' in data) || isValidId(data.billNumber))
+        && (!('customerName' in data) || (data.customerName is string && data.customerName.size() <= 100))
+        && (!('customerPhone' in data) || (data.customerPhone is string && data.customerPhone.size() <= 30))
+        && (!('closedByName' in data) || (data.closedByName is string && data.closedByName.size() <= 100));
+    }
+
+    function isValidConsolidatedBill(data, restaurantId, billId) {
+      return data.keys().hasAll([
+          'id', 'billNumber', 'restaurantId', 'sessionId', 'sessionCode', 'tableId',
+          'tableNumber', 'tableToken', 'orderIds', 'orderNumbers', 'orderSummaries',
+          'items', 'subtotal', 'orderDiscountAmount', 'sessionDiscountAmount',
+          'discountAmount', 'gstRateSnapshot', 'gstAmount', 'serviceChargeRateSnapshot',
+          'serviceChargeAmount', 'totalAmount', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'billNumber', 'restaurantId', 'sessionId', 'sessionCode', 'tableId',
+          'tableNumber', 'tableToken', 'orderIds', 'orderNumbers', 'orderSummaries',
+          'items', 'subtotal', 'orderDiscountAmount', 'sessionDiscountAmount',
+          'discountAmount', 'gstRateSnapshot', 'gstAmount', 'serviceChargeRateSnapshot',
+          'serviceChargeAmount', 'totalAmount', 'status', 'paymentMethod', 'paymentId',
+          'upiReferenceId', 'paidAt', 'paidByUid', 'paidByName', 'notes',
+          'createdAt', 'updatedAt'
+        ])
+        && data.id == billId
+        && data.restaurantId == restaurantId
+        && isValidId(data.billNumber)
+        && isValidId(data.sessionId)
+        && isValidId(data.sessionCode)
+        && isValidId(data.tableId)
+        && isValidId(data.tableToken)
+        && data.tableNumber is string && data.tableNumber.size() >= 1 && data.tableNumber.size() <= 30
+        && data.orderIds is list && data.orderIds.size() >= 1 && data.orderIds.size() <= 100
+        && data.orderIds[0] is string
+        && data.orderNumbers is list && data.orderNumbers.size() >= 1 && data.orderNumbers.size() <= 100
+        && data.orderNumbers[0] is string
+        && data.orderSummaries is list && data.orderSummaries.size() >= 1 && data.orderSummaries.size() <= 100
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 200
+        && data.subtotal is number && data.subtotal >= 0
+        && data.orderDiscountAmount is number && data.orderDiscountAmount >= 0
+        && data.sessionDiscountAmount is number && data.sessionDiscountAmount >= 0
+        && data.discountAmount is number && data.discountAmount >= 0
+        && data.gstRateSnapshot is number && data.gstRateSnapshot >= 0
+        && data.gstAmount is number && data.gstAmount >= 0
+        && data.serviceChargeRateSnapshot is number && data.serviceChargeRateSnapshot >= 0
+        && data.serviceChargeAmount is number && data.serviceChargeAmount >= 0
+        && data.totalAmount is number && data.totalAmount >= 0
+        && (data.status in ['pending', 'unverified', 'paid', 'partially_paid', 'refunded'])
+        && (!('paymentMethod' in data) || (data.paymentMethod in ['upi', 'cash', 'card_offline', 'other']))
+        && (!('paymentId' in data) || isValidId(data.paymentId))
+        && (!('upiReferenceId' in data) || (data.upiReferenceId is string && data.upiReferenceId.size() <= 80))
+        && (!('paidByName' in data) || (data.paidByName is string && data.paidByName.size() <= 100))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 300))
+        && data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64;
+    }
+
+    function isValidCounter(data, restaurantId, counterId) {
+      return data.keys().hasAll(['restaurantId', 'dateKey', 'orderSeq', 'sessionSeq', 'billSeq', 'updatedAt'])
+        && data.keys().hasOnly([
+          'restaurantId', 'dateKey', 'orderSeq', 'sessionSeq', 'billSeq',
+          'lastTableId', 'lastTableToken', 'updatedAt'
+        ])
+        && counterId == 'seq'
+        && data.restaurantId == restaurantId
+        && data.dateKey is string && data.dateKey.size() == 8 && data.dateKey.matches('^[0-9]{8}$')
+        && data.orderSeq is number && data.orderSeq >= 0
+        && data.sessionSeq is number && data.sessionSeq >= 0
+        && data.billSeq is number && data.billSeq >= 0
+        && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64
+        && (!('lastTableId' in data) || isValidId(data.lastTableId))
+        && (!('lastTableToken' in data) || isValidId(data.lastTableToken));
     }
 
     function isValidServiceRequest(data, restaurantId, requestId) {
@@ -221,13 +346,21 @@ service cloud.firestore {
 
     function isValidPaymentRecord(data, restaurantId, paymentId) {
       return data.keys().hasAll(['id', 'restaurantId', 'orderId', 'orderNumber', 'tableId', 'tableNumber', 'method', 'amount', 'tipAmount', 'discountAmount', 'taxAmount', 'serviceChargeAmount', 'status', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'restaurantId', 'orderId', 'orderNumber', 'tableId', 'tableNumber', 'tableToken', 'customerUid', 'method', 'amount', 'tipAmount', 'discountAmount', 'taxAmount', 'serviceChargeAmount', 'splitCount', 'upiReferenceId', 'status', 'verifiedBy', 'verifiedByName', 'notes', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'restaurantId', 'orderId', 'orderNumber', 'sessionId', 'sessionCode',
+          'billId', 'billNumber', 'tableId', 'tableNumber', 'tableToken', 'customerUid',
+          'method', 'amount', 'tipAmount', 'discountAmount', 'taxAmount', 'serviceChargeAmount',
+          'splitCount', 'upiReferenceId', 'status', 'verifiedBy', 'verifiedByName', 'notes',
+          'createdAt', 'updatedAt'
+        ])
         && data.id == paymentId
         && data.restaurantId == restaurantId
         && isValidId(data.orderId)
+        && (!('sessionId' in data) || isValidId(data.sessionId))
+        && (!('billId' in data) || isValidId(data.billId))
         && isValidId(data.tableId)
-        && (data.method in ['upi', 'cash', 'card_offline'])
-        && data.amount is number && data.amount > 0
+        && (data.method in ['upi', 'cash', 'card_offline', 'other'])
+        && data.amount is number && data.amount >= 0
         && (data.status in ['pending', 'unverified', 'paid', 'partially_paid', 'refunded']);
     }
 
@@ -369,10 +502,17 @@ service cloud.firestore {
         allow list: if existing().restaurantId == restaurantId;
         allow create: if isValidId(itemId)
           && isValidMenuItem(incoming(), restaurantId, itemId)
+          && ('foodType' in incoming())
+          && isValidFoodType(incoming().foodType)
           && hasRole(restaurantId, ['owner', 'admin', 'manager']);
         allow update: if isValidId(itemId)
           && isValidMenuItem(incoming(), restaurantId, itemId)
           && incoming().createdAt == existing().createdAt
+          && (!('foodType' in existing()) || ('foodType' in incoming() && isValidFoodType(incoming().foodType)))
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['isAvailable', 'updatedAt'])
+            || ('foodType' in incoming() && isValidFoodType(incoming().foodType))
+          )
           && hasRole(restaurantId, ['owner', 'admin', 'manager']);
         allow delete: if isValidId(itemId)
           && hasRole(restaurantId, ['owner', 'admin', 'manager']);
@@ -390,8 +530,23 @@ service cloud.firestore {
           && (
             hasRole(restaurantId, ['owner', 'admin', 'manager'])
             || (
+              hasRole(restaurantId, ['cashier'])
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'activeSessionId', 'activeSessionCode', 'currentOrderId', 'updatedAt'])
+            )
+            || (
               hasRole(restaurantId, ['waiter'])
               && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            )
+            || (
+              existing().isActive == true
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'activeSessionId', 'activeSessionCode', 'currentOrderId', 'updatedAt'])
+              && incoming().status == 'occupied'
+              && isValidId(incoming().activeSessionId)
+              && isValidId(incoming().activeSessionCode)
+              && isValidId(incoming().currentOrderId)
+              && getAfter(/databases/$(database)/documents/restaurants/$(restaurantId)/orders/$(incoming().currentOrderId)).data.tableId == tableId
+              && getAfter(/databases/$(database)/documents/restaurants/$(restaurantId)/orders/$(incoming().currentOrderId)).data.tableToken == existing().qrToken
+              && getAfter(/databases/$(database)/documents/restaurants/$(restaurantId)/orders/$(incoming().currentOrderId)).data.sessionId == incoming().activeSessionId
             )
           );
         allow delete: if isValidId(tableId)
@@ -401,23 +556,192 @@ service cloud.firestore {
       match /tableTokens/{tokenId} {
         allow get: if isValidId(tokenId);
         allow list: if false;
-        allow create, update: if isValidId(tokenId)
+        allow create: if isValidId(tokenId)
           && isValidTableTokenDoc(incoming(), restaurantId, tokenId)
           && hasRole(restaurantId, ['owner', 'admin', 'manager']);
+        allow update: if isValidId(tokenId)
+          && isValidTableTokenDoc(incoming(), restaurantId, tokenId)
+          && incoming().restaurantId == existing().restaurantId
+          && incoming().tableId == existing().tableId
+          && (
+            hasRole(restaurantId, ['owner', 'admin', 'manager'])
+            || (
+              hasRole(restaurantId, ['cashier'])
+              && incoming().diff(existing()).affectedKeys().hasOnly(['activeSessionId', 'activeSessionCode', 'tableStatus'])
+            )
+            || (
+              existing().isActive == true
+              && incoming().diff(existing()).affectedKeys().hasOnly(['activeSessionId', 'activeSessionCode', 'tableStatus'])
+              && incoming().tableStatus == 'occupied'
+              && isValidId(incoming().activeSessionId)
+              && isValidId(incoming().activeSessionCode)
+              && getAfter(/databases/$(database)/documents/restaurants/$(restaurantId)/tableSessions/$(incoming().activeSessionId)).data.tableToken == tokenId
+              && getAfter(/databases/$(database)/documents/restaurants/$(restaurantId)/tableSessions/$(incoming().activeSessionId)).data.status == 'open'
+            )
+          );
         allow delete: if isValidId(tokenId)
           && hasRole(restaurantId, ['owner', 'admin', 'manager']);
+      }
+
+      match /counters/{counterId} {
+        allow get: if isValidId(counterId) && (isRestaurantMember(restaurantId) || counterId == 'seq');
+        allow list: if false;
+        allow create: if isValidId(counterId)
+          && isValidCounter(incoming(), restaurantId, counterId)
+          && (
+            hasRole(restaurantId, ['owner', 'admin', 'manager', 'waiter', 'cashier'])
+            || (
+              incoming().lastTableId is string
+              && incoming().lastTableToken is string
+              && isValidTableToken(restaurantId, incoming().lastTableId, incoming().lastTableToken)
+            )
+          );
+        allow update: if isValidId(counterId)
+          && isValidCounter(incoming(), restaurantId, counterId)
+          && incoming().restaurantId == existing().restaurantId
+          && (
+            incoming().dateKey > existing().dateKey
+            || (
+              incoming().dateKey == existing().dateKey
+              && incoming().orderSeq >= existing().orderSeq
+              && incoming().sessionSeq >= existing().sessionSeq
+              && incoming().billSeq >= existing().billSeq
+            )
+          )
+          && (
+            hasRole(restaurantId, ['owner', 'admin', 'manager', 'waiter', 'cashier'])
+            || (
+              incoming().lastTableId is string
+              && incoming().lastTableToken is string
+              && isValidTableToken(restaurantId, incoming().lastTableId, incoming().lastTableToken)
+              && (
+                incoming().dateKey > existing().dateKey
+                || (
+                  incoming().orderSeq <= existing().orderSeq + 1
+                  && incoming().sessionSeq <= existing().sessionSeq + 1
+                  && incoming().billSeq <= existing().billSeq + 1
+                )
+              )
+            )
+          );
+        allow delete: if false;
+      }
+
+      match /tableSessions/{sessionId} {
+        allow get: if isValidId(sessionId)
+          && (
+            (isSignedIn() && isRestaurantMember(restaurantId))
+            || isValidTableToken(restaurantId, existing().tableId, existing().tableToken)
+          );
+        allow list: if isSignedIn()
+          && isRestaurantMember(restaurantId)
+          && existing().restaurantId == restaurantId;
+        allow create: if isValidId(sessionId)
+          && isValidTableSession(incoming(), restaurantId, sessionId)
+          && incoming().status == 'open'
+          && incoming().billingStatus == 'not_requested'
+          && (
+            hasRole(restaurantId, ['owner', 'admin', 'manager', 'waiter', 'cashier'])
+            || isValidTableToken(restaurantId, incoming().tableId, incoming().tableToken)
+          );
+        allow update: if isValidId(sessionId)
+          && isValidTableSession(incoming(), restaurantId, sessionId)
+          && incoming().restaurantId == existing().restaurantId
+          && incoming().tableId == existing().tableId
+          && incoming().sessionCode == existing().sessionCode
+          && incoming().createdAt == existing().createdAt
+          && existing().status == 'open'
+          && (
+            hasRole(restaurantId, ['owner', 'admin', 'manager', 'cashier'])
+            || (
+              hasRole(restaurantId, ['waiter'])
+              && incoming().diff(existing()).affectedKeys().hasOnly(['billingStatus', 'billRequestedAt', 'updatedAt'])
+            )
+            || (
+              isValidTableToken(restaurantId, existing().tableId, existing().tableToken)
+              && existing().billingStatus != 'paid'
+              && (
+                (
+                  incoming().status == 'open'
+                  && incoming().billingStatus == existing().billingStatus
+                  && incoming().diff(existing()).affectedKeys().hasOnly(['orderIds', 'orderCount', 'totalAmount', 'customerName', 'customerPhone', 'updatedAt'])
+                )
+                || (
+                  incoming().status == 'open'
+                  && incoming().billingStatus == 'bill_requested'
+                  && incoming().diff(existing()).affectedKeys().hasOnly(['billingStatus', 'billRequestedAt', 'billId', 'billNumber', 'updatedAt'])
+                )
+              )
+            )
+          );
+        allow delete: if false;
+      }
+
+      match /bills/{billId} {
+        allow get: if isValidId(billId)
+          && (
+            (isSignedIn() && isRestaurantMember(restaurantId))
+            || isValidTableToken(restaurantId, existing().tableId, existing().tableToken)
+          );
+        allow list: if isSignedIn()
+          && isRestaurantMember(restaurantId)
+          && existing().restaurantId == restaurantId;
+        allow create: if isValidId(billId)
+          && isValidConsolidatedBill(incoming(), restaurantId, billId)
+          && (
+            hasRole(restaurantId, ['owner', 'admin', 'manager', 'cashier'])
+            || (
+              (incoming().status in ['pending', 'unverified'])
+              && isValidTableToken(restaurantId, incoming().tableId, incoming().tableToken)
+              && get(/databases/$(database)/documents/restaurants/$(restaurantId)/tableSessions/$(incoming().sessionId)).data.status == 'open'
+            )
+          );
+        allow update: if isValidId(billId)
+          && isValidConsolidatedBill(incoming(), restaurantId, billId)
+          && incoming().restaurantId == existing().restaurantId
+          && incoming().sessionId == existing().sessionId
+          && incoming().billNumber == existing().billNumber
+          && incoming().createdAt == existing().createdAt
+          && (
+            (existing().status != 'paid' && hasRole(restaurantId, ['owner', 'admin', 'manager', 'cashier']))
+            || (
+              existing().status == 'paid'
+              && incoming().status == 'refunded'
+              && hasRole(restaurantId, ['owner', 'admin', 'manager', 'cashier'])
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'updatedAt'])
+            )
+            || (
+              (existing().status in ['pending', 'unverified'])
+              && (incoming().status in ['pending', 'unverified'])
+              && isValidTableToken(restaurantId, existing().tableId, existing().tableToken)
+              && get(/databases/$(database)/documents/restaurants/$(restaurantId)/tableSessions/$(existing().sessionId)).data.status == 'open'
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'orderIds', 'orderNumbers', 'orderSummaries', 'items', 'subtotal',
+                'orderDiscountAmount', 'sessionDiscountAmount', 'discountAmount',
+                'gstRateSnapshot', 'gstAmount', 'serviceChargeRateSnapshot',
+                'serviceChargeAmount', 'totalAmount', 'status', 'paymentMethod',
+                'paymentId', 'upiReferenceId', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if false;
       }
 
       match /orders/{orderId} {
         allow get: if isValidId(orderId)
           && (
             (isSignedIn() && (isRestaurantMember(restaurantId) || existing().customerUid == request.auth.uid))
-            || (!isSignedIn() && isValidTableToken(restaurantId, existing().tableId, existing().tableToken))
+            || isValidTableToken(restaurantId, existing().tableId, existing().tableToken)
           );
         allow list: if isSignedIn()
           && (isRestaurantMember(restaurantId) || existing().customerUid == request.auth.uid);
         allow create: if isValidId(orderId)
           && isValidOrder(incoming(), restaurantId, orderId)
+          && incoming().keys().hasAll(['sessionId', 'sessionCode'])
+          && isValidId(incoming().sessionId)
+          && isValidId(incoming().sessionCode)
+          && getAfter(/databases/$(database)/documents/restaurants/$(restaurantId)/tableSessions/$(incoming().sessionId)).data.status == 'open'
+          && getAfter(/databases/$(database)/documents/restaurants/$(restaurantId)/tableSessions/$(incoming().sessionId)).data.tableId == incoming().tableId
           && (
             hasRole(restaurantId, ['owner', 'admin', 'manager', 'waiter', 'cashier'])
             || (
@@ -507,6 +831,7 @@ service cloud.firestore {
         allow update: if isValidId(paymentId)
           && isValidPaymentRecord(incoming(), restaurantId, paymentId)
           && incoming().createdAt == existing().createdAt
+          && (existing().status != 'paid' || incoming().status == 'refunded')
           && hasRole(restaurantId, ['owner', 'admin', 'manager', 'cashier']);
         allow delete: if false;
       }

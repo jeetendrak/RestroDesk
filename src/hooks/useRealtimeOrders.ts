@@ -17,6 +17,7 @@ export function useRealtimeOrders(params: {
   customerUid?: string;
   isFirebaseSignedIn?: boolean;
   guestOrderIds?: string[];
+  explicitOrderIds?: string[];
   enabled?: boolean;
   maxLimit?: number;
 }) {
@@ -28,11 +29,14 @@ export function useRealtimeOrders(params: {
     customerUid,
     isFirebaseSignedIn = true,
     guestOrderIds = [],
+    explicitOrderIds,
     enabled = true,
     maxLimit = 100,
   } = params;
 
-  const guestIdsKey = guestOrderIds.join(',');
+  const hasExplicitIds = explicitOrderIds !== undefined;
+  const targetIds = hasExplicitIds ? explicitOrderIds : guestOrderIds;
+  const targetIdsKey = targetIds.join(',');
 
   useEffect(() => {
     if (!enabled || !restaurantId) {
@@ -43,8 +47,8 @@ export function useRealtimeOrders(params: {
 
     const path = `restaurants/${restaurantId}/orders`;
 
-    if (customerUid && !isFirebaseSignedIn) {
-      const ids = guestOrderIds.slice(0, 25);
+    if (hasExplicitIds || (customerUid && !isFirebaseSignedIn)) {
+      const ids = targetIds.slice(0, 50);
       if (ids.length === 0) {
         setOrders([]);
         setLoading(false);
@@ -70,7 +74,7 @@ export function useRealtimeOrders(params: {
           },
           (error) => {
             setLoading(false);
-            console.warn('Guest order listener warning:', error);
+            console.warn('Order doc listener warning:', error);
           },
         ),
       );
@@ -108,7 +112,7 @@ export function useRealtimeOrders(params: {
     );
 
     return unsubscribe;
-  }, [restaurantId, customerUid, isFirebaseSignedIn, guestIdsKey, enabled, maxLimit]);
+  }, [restaurantId, customerUid, isFirebaseSignedIn, hasExplicitIds, targetIdsKey, enabled, maxLimit]);
 
   return { orders, loading };
 }

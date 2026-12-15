@@ -19,6 +19,7 @@ import { useRestaurant } from '../../contexts/RestaurantContext';
 import { useToast } from '../../contexts/ToastContext';
 import { useRealtimeOrders } from '../../hooks/useRealtimeOrders';
 import { useRealtimeServiceRequests } from '../../hooks/useRealtimeServiceRequests';
+import { useRealtimeTableSessions } from '../../hooks/useRealtimeTableSessions';
 import { formatCurrency } from '../../lib/utils/currency';
 import { getDateKeyInTimezone, isSameDayInTimezone } from '../../lib/utils/timezone';
 import { listPayments } from '../../services/billingService';
@@ -52,6 +53,12 @@ export function OverviewPage() {
     restaurantId: activeRestaurant?.id,
     enabled: Boolean(activeRestaurant?.id && permissions.canAccessWaiter),
     maxLimit: 100,
+  });
+
+  const { sessions } = useRealtimeTableSessions({
+    restaurantId: activeRestaurant?.id,
+    enabled: Boolean(activeRestaurant?.id),
+    maxLimit: 120,
   });
 
   const loadAuxData = async (rid: string) => {
@@ -126,6 +133,21 @@ export function OverviewPage() {
         ? nonCancelledFiltered.reduce((s, o) => s + o.totalAmount, 0) / nonCancelledFiltered.length
         : 0;
 
+    const openSessionList = sessions.filter((s) => s.status === 'open' && s.billingStatus !== 'paid');
+    const openTableIds = new Set(openSessionList.map((s) => s.tableId));
+    const legacyUnpaidCount = orders.filter(
+      (o) =>
+        !o.sessionId &&
+        o.status !== 'cancelled' &&
+        (o.paymentStatus === 'pending' || o.paymentStatus === 'unverified'),
+    ).length;
+    const activeTablesCount = tables.filter(
+      (t) => t.isActive && (openTableIds.has(t.id) || t.status === 'occupied'),
+    ).length;
+    const availableTablesCount = tables.filter(
+      (t) => t.isActive && !openTableIds.has(t.id) && t.status === 'available',
+    ).length;
+
     return {
       totalOrders: filteredOrders.length,
       todayOrders: todayOrders.length,
@@ -136,14 +158,12 @@ export function OverviewPage() {
       todayRevenue,
       monthRevenue,
       avgOrderValue,
-      activeTables: tables.filter((t) => t.isActive && t.status === 'occupied').length,
-      availableTables: tables.filter((t) => t.isActive && t.status === 'available').length,
+      activeTables: activeTablesCount,
+      availableTables: availableTablesCount,
       pendingWaiterRequests: requests.filter((r) => r.status === 'pending' || r.status === 'accepted').length,
-      pendingPayments: orders.filter(
-        (o) => o.status !== 'cancelled' && (o.paymentStatus === 'pending' || o.paymentStatus === 'unverified'),
-      ).length,
+      pendingPayments: openSessionList.length + legacyUnpaidCount,
     };
-  }, [orders, filteredOrders, payments, tables, requests, tz]);
+  }, [orders, filteredOrders, payments, tables, requests, sessions, tz]);
 
   const dailyChartData = useMemo(() => {
     const map = new Map<string, { date: string; sales: number; orders: number }>();

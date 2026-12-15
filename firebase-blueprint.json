@@ -102,6 +102,7 @@
         "description": { "type": "string", "maxLength": 500 },
         "price": { "type": "number" },
         "imageUrl": { "type": "string", "maxLength": 500 },
+        "foodType": { "type": "string", "enum": ["veg", "nonVeg"], "description": "Mandatory dietary classification (veg or nonVeg)." },
         "isVeg": { "type": "boolean" },
         "isAvailable": { "type": "boolean" },
         "isBestseller": { "type": "boolean" },
@@ -112,7 +113,7 @@
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["id", "restaurantId", "categoryId", "name", "price", "isVeg", "isAvailable", "createdAt"]
+      "required": ["id", "restaurantId", "categoryId", "name", "price", "foodType", "isAvailable", "createdAt"]
     },
     "RestaurantTable": {
       "title": "RestaurantTable",
@@ -130,13 +131,15 @@
         "isActive": { "type": "boolean" },
         "qrToken": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "currentOrderId": { "type": "string", "maxLength": 128 },
+        "activeSessionId": { "type": "string", "maxLength": 128 },
+        "activeSessionCode": { "type": "string", "maxLength": 40 },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "restaurantId", "tableCode", "tableNumber", "capacity", "status", "isActive", "qrToken", "createdAt"]
     },
     "Order": {
       "title": "Order",
-      "description": "Immutable customer order snapshot linked to table token and customer session.",
+      "description": "Immutable customer order snapshot linked to table token, table session, and customer session.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -146,6 +149,8 @@
         "tableCode": { "type": "string", "maxLength": 40 },
         "tableNumber": { "type": "string", "maxLength": 30 },
         "tableToken": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sessionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sessionCode": { "type": "string", "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "customerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "customerName": { "type": "string", "maxLength": 100 },
         "customerPhone": { "type": "string", "maxLength": 30 },
@@ -162,7 +167,95 @@
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["id", "orderNumber", "restaurantId", "tableId", "tableToken", "customerUid", "items", "subtotal", "totalAmount", "status", "paymentStatus", "createdAt"]
+      "required": ["id", "orderNumber", "restaurantId", "tableId", "tableToken", "sessionId", "sessionCode", "customerUid", "items", "subtotal", "totalAmount", "status", "paymentStatus", "createdAt"]
+    },
+    "TableSession": {
+      "title": "TableSession",
+      "description": "Single dining session at a table aggregating multiple individual orders until consolidated bill settlement.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sessionCode": { "type": "string", "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "restaurantId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tableId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tableCode": { "type": "string", "maxLength": 40 },
+        "tableNumber": { "type": "string", "maxLength": 30 },
+        "tableName": { "type": "string", "maxLength": 60 },
+        "tableToken": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["open", "closed"] },
+        "billingStatus": { "type": "string", "enum": ["not_requested", "bill_requested", "paid"] },
+        "billId": { "type": "string", "maxLength": 128 },
+        "billNumber": { "type": "string", "maxLength": 40 },
+        "orderIds": { "type": "array" },
+        "orderCount": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "customerName": { "type": "string", "maxLength": 100 },
+        "customerPhone": { "type": "string", "maxLength": 30 },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "billRequestedAt": { "type": "string", "format": "date-time" },
+        "closedAt": { "type": "string", "format": "date-time" },
+        "paidAt": { "type": "string", "format": "date-time" },
+        "closedByUid": { "type": "string", "maxLength": 128 },
+        "closedByName": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "sessionCode", "restaurantId", "tableId", "tableCode", "tableNumber", "tableName", "tableToken", "status", "billingStatus", "orderIds", "orderCount", "totalAmount", "startedAt", "createdAt", "updatedAt"]
+    },
+    "ConsolidatedBill": {
+      "title": "ConsolidatedBill",
+      "description": "Single consolidated table bill combining all eligible orders within one TableSession.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "billNumber": { "type": "string", "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "restaurantId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sessionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sessionCode": { "type": "string", "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tableId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tableNumber": { "type": "string", "maxLength": 30 },
+        "tableToken": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderIds": { "type": "array" },
+        "orderNumbers": { "type": "array" },
+        "orderSummaries": { "type": "array" },
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "orderDiscountAmount": { "type": "number" },
+        "sessionDiscountAmount": { "type": "number" },
+        "discountAmount": { "type": "number" },
+        "gstRateSnapshot": { "type": "number" },
+        "gstAmount": { "type": "number" },
+        "serviceChargeRateSnapshot": { "type": "number" },
+        "serviceChargeAmount": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "unverified", "paid", "partially_paid", "refunded"] },
+        "paymentMethod": { "type": "string", "enum": ["upi", "cash", "card_offline", "other"] },
+        "paymentId": { "type": "string", "maxLength": 128 },
+        "upiReferenceId": { "type": "string", "maxLength": 80 },
+        "paidAt": { "type": "string", "format": "date-time" },
+        "paidByUid": { "type": "string", "maxLength": 128 },
+        "paidByName": { "type": "string", "maxLength": 100 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "billNumber", "restaurantId", "sessionId", "sessionCode", "tableId", "tableNumber", "tableToken", "orderIds", "orderNumbers", "orderSummaries", "items", "subtotal", "totalAmount", "status", "createdAt", "updatedAt"]
+    },
+    "SequenceCounter": {
+      "title": "SequenceCounter",
+      "description": "Monotonic per-restaurant sequence counters for non-reusable Order, Session, and Bill IDs.",
+      "type": "object",
+      "properties": {
+        "restaurantId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dateKey": { "type": "string", "maxLength": 16 },
+        "orderSeq": { "type": "number" },
+        "sessionSeq": { "type": "number" },
+        "billSeq": { "type": "number" },
+        "lastTableId": { "type": "string", "maxLength": 128 },
+        "lastTableToken": { "type": "string", "maxLength": 80 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["restaurantId", "dateKey", "orderSeq", "sessionSeq", "billSeq", "updatedAt"]
     },
     "ServiceRequest": {
       "title": "ServiceRequest",
@@ -192,11 +285,15 @@
         "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "restaurantId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "orderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sessionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sessionCode": { "type": "string", "maxLength": 40 },
+        "billId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "billNumber": { "type": "string", "maxLength": 40 },
         "tableId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "tableNumber": { "type": "string", "maxLength": 30 },
         "tableToken": { "type": "string", "maxLength": 80 },
         "customerUid": { "type": "string", "maxLength": 128 },
-        "method": { "type": "string", "enum": ["upi", "cash", "card_offline"] },
+        "method": { "type": "string", "enum": ["upi", "cash", "card_offline", "other"] },
         "amount": { "type": "number" },
         "tipAmount": { "type": "number" },
         "discountAmount": { "type": "number" },
@@ -285,6 +382,18 @@
     "/restaurants/{restaurantId}/orders/{orderId}": {
       "schema": { "$ref": "#/entities/Order" },
       "description": "Customer orders placed at tables."
+    },
+    "/restaurants/{restaurantId}/tableSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/TableSession" },
+      "description": "Table dining and billing sessions linking multiple orders until payment."
+    },
+    "/restaurants/{restaurantId}/bills/{billId}": {
+      "schema": { "$ref": "#/entities/ConsolidatedBill" },
+      "description": "Consolidated table bills for dining sessions."
+    },
+    "/restaurants/{restaurantId}/counters/{counterId}": {
+      "schema": { "$ref": "#/entities/SequenceCounter" },
+      "description": "Monotonic sequential counters for Order, Session, and Bill IDs."
     },
     "/restaurants/{restaurantId}/serviceRequests/{requestId}": {
       "schema": { "$ref": "#/entities/ServiceRequest" },

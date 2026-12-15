@@ -21,6 +21,11 @@ import {
   X,
 } from 'lucide-react';
 import { QrCodeDisplay } from '../../components/common/QrCodeDisplay';
+import {
+  FoodTypeBadge,
+  FoodTypeDot,
+  resolveExplicitFoodType,
+} from '../../components/common/FoodTypeBadge';
 import { RestaurantLogo } from '../../components/common/RestaurantLogo';
 import { Button, DishImage, Modal, StatusText } from '../../components/common/UiPrimitives';
 import { useCart } from '../../contexts/CartContext';
@@ -28,39 +33,47 @@ import { useToast } from '../../contexts/ToastContext';
 import { useOrderSoundNotifications } from '../../hooks/useOrderSoundNotifications';
 import { useRealtimeOrders } from '../../hooks/useRealtimeOrders';
 import { useRealtimeServiceRequests } from '../../hooks/useRealtimeServiceRequests';
+import {
+  useRealtimeSingleBill,
+  useRealtimeSingleSession,
+  useRealtimeTableToken,
+} from '../../hooks/useRealtimeTableSessions';
 import { useSoundAlert } from '../../hooks/useSoundAlert';
 import { useWaiterSoundNotifications } from '../../hooks/useWaiterSoundNotifications';
 import { ensureAnonymousCustomerSession } from '../../lib/firebase/auth';
 import { formatReadableFirebaseError } from '../../lib/firebase/errors';
 import {
   clearCompletedTableHistory,
-  getGuestOrdersStorageKey,
   getGuestRequestsStorageKey,
   saveActiveTableSession,
 } from '../../lib/utils/activeSession';
 import {
   getNotificationPermission,
-  registerNotificationServiceWorker,
   requestBrowserNotificationPermission,
   stopTabTitleAlert,
   type NotificationPermissionState,
 } from '../../lib/utils/browserNotifications';
 import { calculateBillBreakdown, formatCurrency, roundMoney } from '../../lib/utils/currency';
-import { downloadOrderInvoicePdf } from '../../lib/utils/pdf';
+import { downloadConsolidatedBillPdf, downloadOrderInvoicePdf } from '../../lib/utils/pdf';
 import { formatTimeOnly } from '../../lib/utils/timezone';
 import { buildUpiUri } from '../../lib/utils/upi';
-import { submitCustomerUpiReference } from '../../services/billingService';
 import { listCategories, listMenuItems } from '../../services/menuService';
 import { placeCustomerOrder } from '../../services/orderService';
 import { getRestaurantBySlug } from '../../services/restaurantService';
 import { createServiceRequest } from '../../services/serviceRequestService';
+import {
+  buildConsolidatedBillSummary,
+  requestConsolidatedBillForSession,
+  submitSessionUpiReference,
+} from '../../services/sessionService';
 import { validateTableToken } from '../../services/tableService';
 import type {
+  ConsolidatedBill,
+  FoodType,
   MenuAddon,
   MenuCategory,
   MenuItem,
   MenuVariant,
-  Order,
   Restaurant,
   ServiceRequestType,
   TableTokenLookup,
@@ -85,9 +98,9 @@ export function CustomerMenuPage() {
 
   const [restaurant, setRestaurant] = useState<Restaurant | null>(null);
   const [table, setTable] = useState<TableTokenLookup | null>(null);
+  const [viewedSessionId, setViewedSessionId] = useState<string>('');
   const [customerUid, setCustomerUid] = useState<string>('');
   const [isFirebaseSignedIn, setIsFirebaseSignedIn] = useState<boolean>(false);
-  const [guestOrderIds, setGuestOrderIds] = useState<string[]>([]);
   const [guestRequestIds, setGuestRequestIds] = useState<string[]>([]);
   const [categories, setCategories] = useState<MenuCategory[]>([]);
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
@@ -98,7 +111,7 @@ export function CustomerMenuPage() {
   const [activeTab, setActiveTab] = useState<'menu' | 'orders'>('menu');
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
-  const [vegOnly, setVegOnly] = useState(false);
+  const [foodTypeFilter, setFoodTypeFilter] = useState<'all' | FoodType>('all');
 
   // Dish customization modal
   const [activeDish, setActiveDish] = useState<MenuItem | null>(null);
@@ -119,8 +132,9 @@ export function CustomerMenuPage() {
   const [waiterMessage, setWaiterMessage] = useState('');
   const [sendingWaiter, setSendingWaiter] = useState(false);
 
-  // UPI payment modal
-  const [payingOrder, setPayingOrder] = useState<Order | null>(null);
+  // Consolidated Billing & UPI payment modal
+  const [requestingBill, setRequestingBill] = useState(false);
+  const [payingBillOpen, setPayingBillOpen] = useState(false);
   const [tipPercent, setTipPercent] = useState<number>(0);
   const [utrInput, setUtrInput] = useState('');
   const [submittingUpi, setSubmittingUpi] = useState(false);
@@ -131,7 +145,9 @@ export function CustomerMenuPage() {
   );
 
   useEffect(() => {
-    void registerNotificationServiceWorker();
+    void import('../../lib/utils/browserNotifications').then((m) =>
+      m.registerNotificationServiceWorker(),
+    );
     const onVisChange = () => {
       if (!document.hidden) {
         stopTabTitleAlert();
@@ -176,15 +192,13 @@ export function CustomerMenuPage() {
         setIsFirebaseSignedIn(guest.isFirebaseSignedIn);
         if (!guest.isFirebaseSignedIn) {
           try {
-            const storedOrders = localStorage.getItem(getGuestOrdersStorageKey(rest.id, tbl.tableId));
             const storedReqs = localStorage.getItem(getGuestRequestsStorageKey(rest.id, tbl.tableId));
-            setGuestOrderIds(storedOrders ? (JSON.parse(storedOrders) as string[]) : []);
             setGuestRequestIds(storedReqs ? (JSON.parse(storedReqs) as string[]) : []);
           } catch {
-            setGuestOrderIds([]);
             setGuestRequestIds([]);
           }
         }
+        setViewedSessionId(tbl.activeSessionId || '');
         setRestaurant(rest);
         setTable(tbl);
         setCategories(cats.filter((c) => c.isActive));
@@ -206,13 +220,40 @@ export function CustomerMenuPage() {
 
   const { soundEnabled, toggleSound, unlockAudio, playBeep } = useSoundAlert(true);
 
+  const liveTableToken = useRealtimeTableToken({
+    restaurantId: restaurant?.id,
+    tableToken: token,
+    enabled: Boolean(restaurant?.id && token),
+  });
+
+  useEffect(() => {
+    if (liveTableToken?.activeSessionId) {
+      setViewedSessionId(liveTableToken.activeSessionId);
+    }
+  }, [liveTableToken?.activeSessionId]);
+
+  const { session: activeSession } = useRealtimeSingleSession({
+    restaurantId: restaurant?.id,
+    sessionId: viewedSessionId || undefined,
+    enabled: Boolean(restaurant?.id && viewedSessionId),
+  });
+
+  const activeBill = useRealtimeSingleBill({
+    restaurantId: restaurant?.id,
+    billId: activeSession?.billId,
+    enabled: Boolean(restaurant?.id && activeSession?.billId),
+  });
+
+  const sessionOrderIds = useMemo(
+    () => activeSession?.orderIds || [],
+    [activeSession?.orderIds],
+  );
+
   const { orders, loading: ordersLoading } = useRealtimeOrders({
     restaurantId: restaurant?.id,
-    customerUid,
-    isFirebaseSignedIn,
-    guestOrderIds,
+    explicitOrderIds: sessionOrderIds,
     enabled: Boolean(restaurant?.id && customerUid),
-    maxLimit: 25,
+    maxLimit: 50,
   });
 
   const { requests: serviceRequests, loading: requestsLoading } = useRealtimeServiceRequests({
@@ -253,10 +294,11 @@ export function CustomerMenuPage() {
     () =>
       orders.filter(
         (o) =>
-          (o.status !== 'completed' && o.status !== 'cancelled') ||
-          (o.status !== 'cancelled' && o.paymentStatus !== 'paid'),
+          o.status !== 'cancelled' &&
+          ((activeSession?.status !== 'closed' && activeSession?.billingStatus !== 'paid') ||
+            (o.status !== 'served' && o.status !== 'completed')),
       ),
-    [orders],
+    [orders, activeSession?.status, activeSession?.billingStatus],
   );
 
   const openServiceRequests = useMemo(
@@ -264,7 +306,54 @@ export function CustomerMenuPage() {
     [serviceRequests],
   );
 
-  // Set page title & persist active table history until all orders & waiter requests finish
+  const consolidatedSummary = useMemo(() => {
+    if (!restaurant || orders.length === 0) return null;
+    const summary = buildConsolidatedBillSummary({
+      restaurant,
+      orders,
+      sessionDiscountAmount: activeBill?.sessionDiscountAmount ?? 0,
+    });
+    return summary.eligibleOrders.length > 0 ? summary : null;
+  }, [restaurant, orders, activeBill?.sessionDiscountAmount]);
+
+  const consolidatedBillPreview = useMemo<ConsolidatedBill | null>(() => {
+    if (!restaurant || !activeSession || !consolidatedSummary) return null;
+    if (activeBill) {
+      return {
+        ...activeBill,
+        ...consolidatedSummary,
+        status: activeBill.status,
+      };
+    }
+    return {
+      id: activeSession.billId || `DRAFT-${activeSession.sessionCode}`,
+      billNumber: activeSession.billNumber || `DRAFT-${activeSession.sessionCode}`,
+      restaurantId: restaurant.id,
+      sessionId: activeSession.id,
+      sessionCode: activeSession.sessionCode,
+      tableId: activeSession.tableId,
+      tableNumber: activeSession.tableNumber,
+      tableToken: token,
+      orderIds: consolidatedSummary.orderIds,
+      orderNumbers: consolidatedSummary.orderNumbers,
+      orderSummaries: consolidatedSummary.orderSummaries,
+      items: consolidatedSummary.items,
+      subtotal: consolidatedSummary.subtotal,
+      orderDiscountAmount: consolidatedSummary.orderDiscountAmount,
+      sessionDiscountAmount: consolidatedSummary.sessionDiscountAmount,
+      discountAmount: consolidatedSummary.discountAmount,
+      gstRateSnapshot: consolidatedSummary.gstRateSnapshot,
+      gstAmount: consolidatedSummary.gstAmount,
+      serviceChargeRateSnapshot: consolidatedSummary.serviceChargeRateSnapshot,
+      serviceChargeAmount: consolidatedSummary.serviceChargeAmount,
+      totalAmount: consolidatedSummary.totalAmount,
+      status: activeSession.billingStatus === 'paid' ? 'paid' : 'pending',
+      createdAt: activeSession.startedAt,
+      updatedAt: activeSession.updatedAt,
+    };
+  }, [restaurant, activeSession, consolidatedSummary, activeBill, token]);
+
+  // Set page title & persist active table history until billing session & waiter requests finish
   useEffect(() => {
     if (!restaurant || !table) return;
     if (!document.hidden) {
@@ -274,7 +363,12 @@ export function CustomerMenuPage() {
 
   useEffect(() => {
     if (loading || ordersLoading || requestsLoading || !restaurant || !table) return;
-    if (openOrders.length > 0 || openServiceRequests.length > 0) {
+    const sessionStillOpen =
+      Boolean(activeSession) &&
+      activeSession?.status === 'open' &&
+      activeSession?.billingStatus !== 'paid' &&
+      openOrders.length > 0;
+    if (sessionStillOpen || openServiceRequests.length > 0) {
       saveActiveTableSession({
         url: `${window.location.pathname}${window.location.search}`,
         restaurantId: restaurant.id,
@@ -283,14 +377,23 @@ export function CustomerMenuPage() {
         tableId: table.tableId,
         tableNumber: table.tableNumber,
         tableName: table.tableName,
-        openOrderCount: openOrders.length,
+        openOrderCount: sessionStillOpen ? openOrders.length : 0,
         openWaiterCount: openServiceRequests.length,
         updatedAt: new Date().toISOString(),
       });
     } else {
       clearCompletedTableHistory(restaurant.id, table.tableId);
     }
-  }, [loading, ordersLoading, requestsLoading, restaurant, table, openOrders.length, openServiceRequests.length]);
+  }, [
+    loading,
+    ordersLoading,
+    requestsLoading,
+    restaurant,
+    table,
+    activeSession,
+    openOrders.length,
+    openServiceRequests.length,
+  ]);
 
   const SERVICE_TYPE_LABELS: Record<ServiceRequestType, string> = {
     call_waiter: 'Call Waiter',
@@ -305,7 +408,9 @@ export function CustomerMenuPage() {
     return menuItems.filter((item) => {
       if (!activeCategoryIds.has(item.categoryId)) return false;
       if (selectedCategory !== 'all' && item.categoryId !== selectedCategory) return false;
-      if (vegOnly && !item.isVeg) return false;
+      if (foodTypeFilter !== 'all' && resolveExplicitFoodType(item.foodType) !== foodTypeFilter) {
+        return false;
+      }
       if (search.trim()) {
         const q = search.toLowerCase();
         return (
@@ -315,7 +420,7 @@ export function CustomerMenuPage() {
       }
       return true;
     });
-  }, [menuItems, activeCategoryIds, selectedCategory, vegOnly, search]);
+  }, [menuItems, activeCategoryIds, selectedCategory, foodTypeFilter, search]);
 
   const billBreakdown = useMemo(() => {
     if (!restaurant) {
@@ -391,16 +496,8 @@ export function CustomerMenuPage() {
         customerPhone,
         notes: orderNote,
       });
-      if (!isFirebaseSignedIn) {
-        setGuestOrderIds((prev) => {
-          const next = [placed.id, ...prev.filter((id) => id !== placed.id)].slice(0, 25);
-          try {
-            localStorage.setItem(getGuestOrdersStorageKey(restaurant.id, table.tableId), JSON.stringify(next));
-          } catch {
-            // ignore storage errors
-          }
-          return next;
-        });
+      if (placed.sessionId) {
+        setViewedSessionId(placed.sessionId);
       }
       saveActiveTableSession({
         url: `${window.location.pathname}${window.location.search}`,
@@ -420,7 +517,7 @@ export function CustomerMenuPage() {
       showToast(
         `Order #${placed.orderNumber} sent to kitchen`,
         'success',
-        `Estimated prep time: ${placed.estimatedPrepMins} mins`,
+        `Session ${placed.sessionCode} · Est. ${placed.estimatedPrepMins} mins`,
       );
     } catch (err) {
       showToast('Could not place order', 'error', formatReadableFirebaseError(err));
@@ -464,6 +561,17 @@ export function CustomerMenuPage() {
           return next;
         });
       }
+      if (type === 'bill' && activeSession && activeSession.status === 'open' && activeSession.billingStatus !== 'paid') {
+        try {
+          await requestConsolidatedBillForSession({
+            restaurant,
+            sessionId: activeSession.id,
+            tableToken: token,
+          });
+        } catch {
+          // Bill request waiter alert still succeeded even if session had no orders yet
+        }
+      }
       saveActiveTableSession({
         url: `${window.location.pathname}${window.location.search}`,
         restaurantId: restaurant.id,
@@ -487,37 +595,85 @@ export function CustomerMenuPage() {
     }
   };
 
-  const tipAmount = payingOrder ? roundMoney((payingOrder.totalAmount * tipPercent) / 100) : 0;
-  const totalPayableWithTip = payingOrder ? roundMoney(payingOrder.totalAmount + tipAmount) : 0;
+  const handleRequestConsolidatedBill = async () => {
+    if (!restaurant || !table || !activeSession || !customerUid || requestingBill) return;
+    unlockAudio();
+    setRequestingBill(true);
+    try {
+      const generatedBill = await requestConsolidatedBillForSession({
+        restaurant,
+        sessionId: activeSession.id,
+        tableToken: token,
+      });
+      if (!openServiceRequests.some((r) => r.type === 'bill')) {
+        const created = await createServiceRequest({
+          restaurantId: restaurant.id,
+          table,
+          tableToken: token,
+          customerUid,
+          type: 'bill',
+          message: `Consolidated Bill ${generatedBill.billNumber} (${activeSession.sessionCode})`,
+        });
+        if (!isFirebaseSignedIn) {
+          setGuestRequestIds((prev) => {
+            const next = [created.id, ...prev.filter((id) => id !== created.id)].slice(0, 15);
+            try {
+              localStorage.setItem(getGuestRequestsStorageKey(restaurant.id, table.tableId), JSON.stringify(next));
+            } catch {
+              // ignore storage errors
+            }
+            return next;
+          });
+        }
+      }
+      showToast(
+        `Consolidated Bill ${generatedBill.billNumber} ready`,
+        'success',
+        'Our staff has been notified to bring or settle your bill.',
+      );
+    } catch (err) {
+      showToast('Could not generate bill', 'error', formatReadableFirebaseError(err));
+    } finally {
+      setRequestingBill(false);
+    }
+  };
+
+  const tipAmount = consolidatedBillPreview
+    ? roundMoney((consolidatedBillPreview.totalAmount * tipPercent) / 100)
+    : 0;
+  const totalPayableWithTip = consolidatedBillPreview
+    ? roundMoney(consolidatedBillPreview.totalAmount + tipAmount)
+    : 0;
   const upiUri =
-    payingOrder && restaurant?.upiId
+    payingBillOpen && consolidatedBillPreview && restaurant?.upiId
       ? buildUpiUri({
           upiId: restaurant.upiId,
           payeeName: restaurant.upiPayeeName || restaurant.name,
           amount: totalPayableWithTip,
-          transactionNote: `Order ${payingOrder.orderNumber} Table ${table?.tableNumber || ''}`,
+          transactionNote: `${consolidatedBillPreview.billNumber} Table ${table?.tableNumber || ''}`,
           currency: restaurant.currency,
         })
       : '';
 
   const handleSubmitUpi = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!payingOrder || !customerUid) return;
+    if (!restaurant || !activeSession || !customerUid) return;
     setSubmittingUpi(true);
     try {
-      await submitCustomerUpiReference({
-        order: payingOrder,
+      const res = await submitSessionUpiReference({
+        restaurant,
+        sessionId: activeSession.id,
         tableToken: token,
         customerUid,
         upiReferenceId: utrInput,
         tipAmount,
       });
       setUtrInput('');
-      setPayingOrder(null);
+      setPayingBillOpen(false);
       showToast(
-        'UTR submitted for verification',
+        `UTR submitted for ${res.bill.billNumber}`,
         'success',
-        'Our cashier will confirm receipt shortly.',
+        'Our cashier will verify receipt and close your table bill shortly.',
       );
     } catch (err) {
       showToast('Submission failed', 'error', formatReadableFirebaseError(err));
@@ -730,8 +886,8 @@ export function CustomerMenuPage() {
 
         {activeTab === 'menu' ? (
           <>
-            {/* Search & Veg Filter */}
-            <div className="flex flex-col sm:flex-row gap-2.5 mb-4">
+            {/* Search & Food Type Segmented Filter */}
+            <div className="flex flex-col md:flex-row gap-2.5 mb-4">
               <div className="relative flex-1">
                 <Search className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-stone-400" />
                 <input
@@ -742,17 +898,50 @@ export function CustomerMenuPage() {
                   className={`w-full min-h-[44px] rounded-xl border pl-10 pr-4 text-sm focus:border-[#A87C28] focus:outline-none ${cardBg}`}
                 />
               </div>
-              <button
-                type="button"
-                onClick={() => setVegOnly((v) => !v)}
-                className={`min-h-[44px] rounded-xl border px-4 text-xs font-semibold transition-colors whitespace-nowrap ${
-                  vegOnly
-                    ? 'border-emerald-600 bg-emerald-600 text-white'
-                    : cardBg
-                }`}
+              <div
+                role="group"
+                aria-label="Filter menu by food type"
+                className={`grid grid-cols-3 rounded-xl border p-1 gap-1 ${cardBg}`}
               >
-                {vegOnly ? 'Veg Only: On' : 'Veg Only'}
-              </button>
+                <button
+                  type="button"
+                  aria-pressed={foodTypeFilter === 'all'}
+                  onClick={() => setFoodTypeFilter('all')}
+                  className={`min-h-[36px] rounded-lg px-3 text-xs font-semibold transition-colors whitespace-nowrap ${
+                    foodTypeFilter === 'all'
+                      ? 'bg-[#131D18] text-white'
+                      : `${mutedText} hover:opacity-85`
+                  }`}
+                >
+                  All
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={foodTypeFilter === 'veg'}
+                  onClick={() => setFoodTypeFilter('veg')}
+                  className={`inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors whitespace-nowrap ${
+                    foodTypeFilter === 'veg'
+                      ? 'bg-emerald-600 text-white shadow-xs'
+                      : `${mutedText} hover:opacity-85`
+                  }`}
+                >
+                  <FoodTypeDot foodType="veg" size="sm" />
+                  <span>Veg</span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={foodTypeFilter === 'nonVeg'}
+                  onClick={() => setFoodTypeFilter('nonVeg')}
+                  className={`inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors whitespace-nowrap ${
+                    foodTypeFilter === 'nonVeg'
+                      ? 'bg-red-600 text-white shadow-xs'
+                      : `${mutedText} hover:opacity-85`
+                  }`}
+                >
+                  <FoodTypeDot foodType="nonVeg" size="sm" />
+                  <span>Non-Veg</span>
+                </button>
+              </div>
             </div>
 
             {/* Category Navigation */}
@@ -809,25 +998,14 @@ export function CustomerMenuPage() {
                     />
                     <div className="flex min-w-0 flex-1 flex-col justify-between">
                       <div>
-                        <div className="flex items-center gap-2 text-[11px]">
-                          <span
-                            className={`inline-block h-2.5 w-2.5 rounded-xs border ${
-                              dish.isVeg
-                                ? 'border-emerald-700 bg-emerald-600'
-                                : 'border-red-700 bg-red-600'
-                            }`}
-                          />
-                          <span className={mutedText}>{dish.isVeg ? 'Veg' : 'Non-Veg'}</span>
+                        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                          <FoodTypeBadge foodType={dish.foodType} size="sm" />
                           {dish.isBestseller && (
-                            <>
-                              <span className={mutedText}>·</span>
-                              <span className="font-semibold text-[#A87C28]">Bestseller</span>
-                            </>
+                            <span className="font-semibold text-[#A87C28]">· Bestseller</span>
                           )}
-                          <span className={mutedText}>·</span>
-                          <span className={mutedText}>{dish.prepTimeMins}m</span>
+                          <span className={mutedText}>· {dish.prepTimeMins}m</span>
                         </div>
-                        <h3 className="mt-1 font-display text-base font-semibold leading-snug">
+                        <h3 className="mt-1.5 font-display text-base font-semibold leading-snug">
                           {dish.name}
                         </h3>
                         <p className={`mt-0.5 line-clamp-2 text-xs leading-relaxed ${mutedText}`}>
@@ -892,10 +1070,218 @@ export function CustomerMenuPage() {
               </div>
             )}
 
+            {activeSession && (
+              <div className={`rounded-2xl border p-4 space-y-2 ${cardBg}`}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className={`text-[11px] font-mono uppercase tracking-wide ${mutedText}`}>
+                      Table {table.tableNumber} · Session {activeSession.sessionCode}
+                    </p>
+                    <p className="text-sm font-semibold">
+                      {activeSession.status === 'closed'
+                        ? 'Dining Session Closed & Paid'
+                        : `${orders.filter((o) => o.status !== 'cancelled').length} Orders in Active Session`}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold uppercase ${
+                        activeSession.billingStatus === 'paid'
+                          ? 'bg-emerald-500/15 text-emerald-700'
+                          : activeSession.billingStatus === 'bill_requested'
+                            ? 'bg-amber-500/15 text-amber-700'
+                            : 'bg-stone-500/10 text-stone-600'
+                      }`}
+                    >
+                      {activeSession.billingStatus.replace('_', ' ')}
+                    </span>
+                    {activeSession.status === 'closed' && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setViewedSessionId('');
+                          setActiveTab('menu');
+                        }}
+                      >
+                        Start New Visit
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Consolidated Table Bill Card */}
+            {consolidatedBillPreview && activeSession && (
+              <div className={`rounded-2xl border-2 border-[#A87C28]/45 p-5 space-y-4 ${cardBg}`}>
+                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-stone-200/20 pb-3">
+                  <div>
+                    <p className="font-mono text-[11px] font-semibold text-[#A87C28]">
+                      CONSOLIDATED TABLE BILL · {consolidatedBillPreview.billNumber}
+                    </p>
+                    <h2 className="mt-0.5 font-display text-lg font-bold">
+                      Table {table.tableNumber} — All Orders Combined
+                    </h2>
+                    <p className={`text-xs ${mutedText}`}>
+                      Session {activeSession.sessionCode} · {consolidatedBillPreview.orderSummaries.length}{' '}
+                      {consolidatedBillPreview.orderSummaries.length === 1 ? 'order' : 'orders'}
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <p className="font-mono text-xl font-bold tabular-nums">
+                      {formatCurrency(consolidatedBillPreview.totalAmount, currency)}
+                    </p>
+                    <StatusText status={consolidatedBillPreview.status} />
+                  </div>
+                </div>
+
+                {/* Per-Order Breakdown */}
+                <div className="space-y-1.5 text-xs">
+                  <p className={`font-semibold uppercase tracking-wide text-[11px] ${mutedText}`}>
+                    Order Breakdown
+                  </p>
+                  <div className="rounded-xl border border-stone-200/25 divide-y divide-stone-200/20">
+                    {consolidatedBillPreview.orderSummaries.map((ord) => (
+                      <div key={ord.orderId} className="flex items-center justify-between gap-3 px-3 py-2">
+                        <div className="min-w-0">
+                          <span className="font-mono font-semibold">{ord.orderNumber}</span>
+                          <span className={`ml-2 truncate ${mutedText}`}>{ord.itemSummary}</span>
+                        </div>
+                        <span className="font-mono font-semibold tabular-nums shrink-0">
+                          {formatCurrency(ord.totalAmount, currency)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Grouped Items */}
+                <div className="space-y-1.5 text-xs">
+                  <p className={`font-semibold uppercase tracking-wide text-[11px] ${mutedText}`}>
+                    Combined Items Summary
+                  </p>
+                  <div className="space-y-1.5">
+                    {consolidatedBillPreview.items.map((item, idx) => (
+                      <div key={idx} className="flex items-center justify-between gap-3">
+                        <span className="flex flex-wrap items-center gap-1.5 font-medium">
+                          <FoodTypeBadge foodType={item.foodType} size="sm" />
+                          <span>
+                            {item.quantity}x {item.name}
+                            {item.selectedVariant ? ` (${item.selectedVariant.name})` : ''}
+                            {item.selectedAddons.length > 0
+                              ? ` + ${item.selectedAddons.map((a) => a.name).join(', ')}`
+                              : ''}
+                          </span>
+                        </span>
+                        <span className="font-mono tabular-nums shrink-0">
+                          {formatCurrency(item.lineTotal, currency)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className={`border-t border-stone-200/20 pt-3 text-xs space-y-1 ${mutedText}`}>
+                  <div className="flex justify-between">
+                    <span>Subtotal</span>
+                    <span className="font-mono tabular-nums">
+                      {formatCurrency(consolidatedBillPreview.subtotal, currency)}
+                    </span>
+                  </div>
+                  {consolidatedBillPreview.discountAmount > 0 && (
+                    <div className="flex justify-between text-emerald-700">
+                      <span>Discount</span>
+                      <span className="font-mono tabular-nums">
+                        -{formatCurrency(consolidatedBillPreview.discountAmount, currency)}
+                      </span>
+                    </div>
+                  )}
+                  {consolidatedBillPreview.gstAmount > 0 && (
+                    <div className="flex justify-between">
+                      <span>GST ({consolidatedBillPreview.gstRateSnapshot}%)</span>
+                      <span className="font-mono tabular-nums">
+                        {formatCurrency(consolidatedBillPreview.gstAmount, currency)}
+                      </span>
+                    </div>
+                  )}
+                  {consolidatedBillPreview.serviceChargeAmount > 0 && (
+                    <div className="flex justify-between">
+                      <span>Service Charge ({consolidatedBillPreview.serviceChargeRateSnapshot}%)</span>
+                      <span className="font-mono tabular-nums">
+                        {formatCurrency(consolidatedBillPreview.serviceChargeAmount, currency)}
+                      </span>
+                    </div>
+                  )}
+                  <div className="flex justify-between pt-1 text-sm font-bold text-[#A87C28]">
+                    <span>Grand Total Payable</span>
+                    <span className="font-mono tabular-nums">
+                      {formatCurrency(consolidatedBillPreview.totalAmount, currency)}
+                    </span>
+                  </div>
+                </div>
+
+                {consolidatedBillPreview.upiReferenceId && (
+                  <p className="rounded-xl bg-amber-500/10 px-3 py-2 text-xs text-amber-800">
+                    UPI UTR Submitted: <strong className="font-mono">{consolidatedBillPreview.upiReferenceId}</strong>
+                  </p>
+                )}
+
+                <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => downloadConsolidatedBillPdf(consolidatedBillPreview, restaurant)}
+                  >
+                    <FileDown className="h-3.5 w-3.5" />
+                    Consolidated Bill PDF
+                  </Button>
+
+                  {activeSession.status === 'open' &&
+                    activeSession.billingStatus !== 'paid' && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={requestingBill}
+                        onClick={() => void handleRequestConsolidatedBill()}
+                      >
+                        <Receipt className="h-3.5 w-3.5" />
+                        {requestingBill
+                          ? 'Requesting...'
+                          : activeSession.billingStatus === 'bill_requested'
+                            ? 'Refresh / Notify Staff for Bill'
+                            : 'Request Consolidated Bill'}
+                      </Button>
+                    )}
+
+                  {activeSession.status === 'open' &&
+                    activeSession.billingStatus !== 'paid' &&
+                    restaurant.upiId && (
+                      <Button
+                        type="button"
+                        variant="gold"
+                        size="sm"
+                        onClick={() => {
+                          setPayingBillOpen(true);
+                          setTipPercent(0);
+                          setUtrInput('');
+                        }}
+                      >
+                        <QrCode className="h-3.5 w-3.5" />
+                        Pay Consolidated Bill by UPI
+                      </Button>
+                    )}
+                </div>
+              </div>
+            )}
+
             {orders.length === 0 ? (
               <div className={`rounded-2xl border p-10 text-center ${cardBg}`}>
                 <Receipt className="mx-auto h-7 w-7 opacity-40" />
-                <p className="mt-3 font-display text-base font-semibold">No orders placed yet</p>
+                <p className="mt-3 font-display text-base font-semibold">No orders in current table session</p>
                 <p className={`mt-1 text-xs ${mutedText}`}>
                   Browse the digital menu and send your first order directly to our kitchen.
                 </p>
@@ -919,6 +1305,7 @@ export function CustomerMenuPage() {
                         </div>
                         <p className={`mt-0.5 text-xs ${mutedText}`}>
                           Placed at {formatTimeOnly(order.createdAt, restaurant.timezone)} · Est. {order.estimatedPrepMins} mins
+                          {order.sessionCode ? ` · ${order.sessionCode}` : ''}
                         </p>
                       </div>
                       <div className="text-right">
@@ -963,11 +1350,14 @@ export function CustomerMenuPage() {
                     {/* Items */}
                     <div className="space-y-2 text-xs">
                       {order.items.map((item, idx) => (
-                        <div key={idx} className="flex justify-between gap-3">
+                        <div key={idx} className="flex items-start justify-between gap-3">
                           <div>
-                            <span className="font-medium">
-                              {item.quantity}x {item.name}
-                              {item.selectedVariant ? ` (${item.selectedVariant.name})` : ''}
+                            <span className="inline-flex flex-wrap items-center gap-1.5 font-medium">
+                              <FoodTypeBadge foodType={item.foodType} size="sm" />
+                              <span>
+                                {item.quantity}x {item.name}
+                                {item.selectedVariant ? ` (${item.selectedVariant.name})` : ''}
+                              </span>
                             </span>
                             {item.selectedAddons.length > 0 && (
                               <p className={`text-[11px] ${mutedText}`}>
@@ -975,7 +1365,7 @@ export function CustomerMenuPage() {
                               </p>
                             )}
                           </div>
-                          <span className="font-mono tabular-nums">
+                          <span className="font-mono tabular-nums shrink-0">
                             {formatCurrency(item.lineTotal, currency)}
                           </span>
                         </div>
@@ -984,7 +1374,7 @@ export function CustomerMenuPage() {
 
                     <div className={`border-t border-stone-200/20 pt-3 text-xs space-y-1 ${mutedText}`}>
                       <div className="flex justify-between">
-                        <span>Subtotal</span>
+                        <span>Order Subtotal</span>
                         <span className="font-mono tabular-nums">{formatCurrency(order.subtotal, currency)}</span>
                       </div>
                       {order.gstAmount > 0 && (
@@ -1003,7 +1393,6 @@ export function CustomerMenuPage() {
                       )}
                     </div>
 
-                    {/* Actions: Pay by UPI & PDF Invoice */}
                     <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
                       <Button
                         type="button"
@@ -1012,26 +1401,8 @@ export function CustomerMenuPage() {
                         onClick={() => downloadOrderInvoicePdf(order, restaurant)}
                       >
                         <FileDown className="h-3.5 w-3.5" />
-                        Bill PDF
+                        Order Slip PDF
                       </Button>
-
-                      {order.status !== 'cancelled' &&
-                        order.paymentStatus !== 'paid' &&
-                        restaurant.upiId && (
-                          <Button
-                            type="button"
-                            variant="gold"
-                            size="sm"
-                            onClick={() => {
-                              setPayingOrder(order);
-                              setTipPercent(0);
-                              setUtrInput('');
-                            }}
-                          >
-                            <QrCode className="h-3.5 w-3.5" />
-                            Pay by UPI
-                          </Button>
-                        )}
                     </div>
                   </div>
                 );
@@ -1072,6 +1443,12 @@ export function CustomerMenuPage() {
       >
         {activeDish && (
           <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <FoodTypeBadge foodType={activeDish.foodType} size="md" verbose />
+              <span className="text-xs text-stone-500">
+                Prep time ~{activeDish.prepTimeMins} mins
+              </span>
+            </div>
             <DishImage src={activeDish.imageUrl} alt={activeDish.name} className="h-44 w-full rounded-xl" />
 
             {activeDish.variants.length > 0 && (
@@ -1188,10 +1565,16 @@ export function CustomerMenuPage() {
           {cartItems.map((item) => (
             <div key={item.cartKey} className="flex items-start justify-between gap-3 border-b border-stone-100 pb-3">
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold text-stone-900">
-                  {item.menuItem.name}
-                  {item.selectedVariant ? ` (${item.selectedVariant.name})` : ''}
-                </p>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <FoodTypeBadge
+                    foodType={item.foodType ?? item.menuItem.foodType}
+                    size="sm"
+                  />
+                  <p className="text-sm font-semibold text-stone-900">
+                    {item.menuItem.name}
+                    {item.selectedVariant ? ` (${item.selectedVariant.name})` : ''}
+                  </p>
+                </div>
                 {item.selectedAddons.length > 0 && (
                   <p className="text-xs text-stone-500">
                     + {item.selectedAddons.map((a) => a.name).join(', ')}
@@ -1374,14 +1757,14 @@ export function CustomerMenuPage() {
         </div>
       </Modal>
 
-      {/* UPI Payment Modal */}
+      {/* Consolidated UPI Payment Modal */}
       <Modal
-        open={Boolean(payingOrder)}
-        onClose={() => setPayingOrder(null)}
-        title={`Pay Bill · Order #${payingOrder?.orderNumber || ''}`}
-        subtitle="Scan the UPI QR or launch your UPI app, then enter your transaction UTR ID."
+        open={payingBillOpen && Boolean(consolidatedBillPreview)}
+        onClose={() => setPayingBillOpen(false)}
+        title={`Pay Consolidated Bill · ${consolidatedBillPreview?.billNumber || ''}`}
+        subtitle={`Table ${table.tableNumber} · Session ${activeSession?.sessionCode || ''}`}
       >
-        {payingOrder && (
+        {consolidatedBillPreview && (
           <form onSubmit={handleSubmitUpi} className="space-y-4">
             <div className="flex flex-col items-center rounded-2xl border border-stone-200 bg-[#FAF7F0] p-4">
               {upiUri && <QrCodeDisplay value={upiUri} size={180} />}
@@ -1427,7 +1810,7 @@ export function CustomerMenuPage() {
             </div>
 
             <div className="flex items-center justify-between rounded-xl bg-stone-100 px-4 py-3 text-sm font-semibold text-stone-900">
-              <span>Total Payable</span>
+              <span>Consolidated Total Payable</span>
               <span className="font-mono tabular-nums">{formatCurrency(totalPayableWithTip, currency)}</span>
             </div>
 

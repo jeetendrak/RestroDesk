@@ -166,6 +166,7 @@ export function ConfirmDialog({
   title,
   message,
   confirmLabel = 'Confirm',
+  confirmVariant = 'danger',
   loading = false,
 }: {
   open: boolean;
@@ -174,6 +175,7 @@ export function ConfirmDialog({
   title: string;
   message: string;
   confirmLabel?: string;
+  confirmVariant?: 'danger' | 'primary' | 'gold';
   loading?: boolean;
 }) {
   return (
@@ -183,7 +185,7 @@ export function ConfirmDialog({
         <Button variant="outline" onClick={onClose} disabled={loading}>
           Cancel
         </Button>
-        <Button variant="danger" onClick={onConfirm} disabled={loading}>
+        <Button variant={confirmVariant} onClick={onConfirm} disabled={loading}>
           {loading ? 'Processing...' : confirmLabel}
         </Button>
       </div>
@@ -214,6 +216,10 @@ export function StatusText({
     occupied: { label: 'Occupied', color: 'text-amber-700' },
     reserved: { label: 'Reserved', color: 'text-sky-700' },
     cleaning: { label: 'Cleaning', color: 'text-stone-600' },
+    open: { label: 'Open', color: 'text-emerald-700' },
+    closed: { label: 'Closed', color: 'text-stone-500' },
+    not_requested: { label: 'Not Requested', color: 'text-stone-500' },
+    bill_requested: { label: 'Bill Requested', color: 'text-amber-700' },
   };
   const info = map[status] ?? { label: status, color: 'text-stone-700' };
   return <span className={`text-xs font-semibold ${info.color}`}>{info.label}</span>;

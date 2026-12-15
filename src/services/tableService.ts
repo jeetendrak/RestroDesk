@@ -58,6 +58,8 @@ export async function createTable(
     status: input.status,
     isActive: input.isActive,
     qrToken,
+    activeSessionId: '',
+    activeSessionCode: '',
     createdAt: now,
     updatedAt: now,
   };
@@ -69,6 +71,9 @@ export async function createTable(
     tableNumber: input.tableNumber,
     tableName: input.name,
     isActive: input.isActive,
+    activeSessionId: '',
+    activeSessionCode: '',
+    tableStatus: input.status,
   };
 
   const path = `restaurants/${restaurantId}/tables/${id}`;
@@ -100,6 +105,7 @@ export async function updateTable(
       ...(updates.tableNumber !== undefined ? { tableNumber: updates.tableNumber } : {}),
       ...(updates.name !== undefined ? { tableName: updates.name } : {}),
       ...(updates.isActive !== undefined ? { isActive: updates.isActive } : {}),
+      ...(updates.status !== undefined ? { tableStatus: updates.status } : {}),
     });
     await batch.commit();
   } catch (error) {
@@ -113,6 +119,7 @@ export async function regenerateTableToken(
 ): Promise<string> {
   const newToken = generateRandomToken(28);
   const path = `restaurants/${restaurantId}/tables/${table.id}`;
+  const now = new Date().toISOString();
   try {
     const batch = writeBatch(db);
     batch.delete(doc(db, `restaurants/${restaurantId}/tableTokens/${table.qrToken}`));
@@ -123,10 +130,13 @@ export async function regenerateTableToken(
       tableNumber: table.tableNumber,
       tableName: table.name,
       isActive: table.isActive,
+      activeSessionId: table.activeSessionId || '',
+      activeSessionCode: table.activeSessionCode || '',
+      tableStatus: table.status,
     } satisfies TableTokenLookup);
     batch.update(doc(db, path), {
       qrToken: newToken,
-      updatedAt: new Date().toISOString(),
+      updatedAt: now,
     });
     await batch.commit();
     return newToken;

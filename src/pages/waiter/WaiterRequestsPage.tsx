@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { Bell, CheckCircle2, Clock, Utensils, Volume2, VolumeX } from 'lucide-react';
 import { DashboardLayout } from '../../components/layout/DashboardLayout';
+import { FoodTypeBadge } from '../../components/common/FoodTypeBadge';
 import { RestaurantLogo } from '../../components/common/RestaurantLogo';
 import { Button, Card, EmptyState, SkeletonRows, StatusText } from '../../components/common/UiPrimitives';
 import { useAuth } from '../../contexts/AuthContext';
@@ -78,10 +79,10 @@ export function WaiterRequestsPage({ standalone = false }: { standalone?: boolea
     }
   };
 
-  const handleServeOrder = async (orderId: string, orderNum: string) => {
+  const handleServeOrder = async (orderId: string, orderNum: string, sessionId?: string) => {
     if (!activeRestaurant) return;
     try {
-      await updateOrderStatus(activeRestaurant.id, orderId, 'served');
+      await updateOrderStatus(activeRestaurant.id, orderId, 'served', sessionId);
       showToast(`Order #${orderNum} marked served`, 'success');
     } catch (err) {
       showToast('Update failed', 'error', formatReadableFirebaseError(err));
@@ -110,19 +111,32 @@ export function WaiterRequestsPage({ standalone = false }: { standalone?: boolea
             {readyToServeOrders.map((o) => (
               <div
                 key={o.id}
-                className="flex items-center justify-between rounded-xl border border-emerald-200 bg-white p-3"
+                className="flex flex-col justify-between gap-3 rounded-xl border border-emerald-200 bg-white p-3"
               >
                 <div>
-                  <p className="text-sm font-semibold text-stone-900">
-                    Table {o.tableNumber} · <span className="font-mono">#{o.orderNumber}</span>
-                  </p>
-                  <p className="text-xs text-stone-500">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-sm font-semibold text-stone-900">
+                      Table {o.tableNumber} · <span className="font-mono">#{o.orderNumber}</span>
+                    </p>
+                    <Button size="sm" onClick={() => void handleServeOrder(o.id, o.orderNumber, o.sessionId)}>
+                      Mark Served
+                    </Button>
+                  </div>
+                  <p className="mt-0.5 text-xs text-stone-500">
                     {o.items.reduce((s, i) => s + i.quantity, 0)} items ready
+                    {o.sessionCode ? ` · ${o.sessionCode}` : ''}
                   </p>
+                  <div className="mt-2 space-y-1">
+                    {o.items.map((item, idx) => (
+                      <div key={idx} className="flex items-center gap-1.5 text-xs text-stone-700">
+                        <FoodTypeBadge foodType={item.foodType} size="sm" />
+                        <span className="truncate">
+                          {item.quantity}x {item.name}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
-                <Button size="sm" onClick={() => void handleServeOrder(o.id, o.orderNumber)}>
-                  Mark Served
-                </Button>
               </div>
             ))}
           </div>

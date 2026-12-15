@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChefHat, Clock, Maximize2, Minimize2, Volume2, VolumeX } from 'lucide-react';
 import { DashboardLayout } from '../../components/layout/DashboardLayout';
+import { FoodTypeBadge } from '../../components/common/FoodTypeBadge';
 import { RestaurantLogo } from '../../components/common/RestaurantLogo';
 import { Button, Card, EmptyState, SkeletonRows } from '../../components/common/UiPrimitives';
 import { useRestaurant } from '../../contexts/RestaurantContext';
@@ -78,7 +79,7 @@ export function KitchenDisplayPage({ standalone = false }: { standalone?: boolea
   const advanceOrder = async (order: Order, nextStatus: OrderStatus) => {
     if (!activeRestaurant) return;
     try {
-      await updateOrderStatus(activeRestaurant.id, order.id, nextStatus);
+      await updateOrderStatus(activeRestaurant.id, order.id, nextStatus, order.sessionId);
       showToast(`#${order.orderNumber} -> ${nextStatus}`, 'success');
     } catch (err) {
       showToast('Update failed', 'error', formatReadableFirebaseError(err));
@@ -161,7 +162,7 @@ export function KitchenDisplayPage({ standalone = false }: { standalone?: boolea
               <Card key={order.id} className="overflow-hidden flex flex-col">
                 <div className={`border-b px-4 py-3 flex items-center justify-between ${statusHeader}`}>
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <span className="font-mono text-sm font-bold text-stone-900">
                         #{order.orderNumber}
                       </span>
@@ -171,6 +172,7 @@ export function KitchenDisplayPage({ standalone = false }: { standalone?: boolea
                     </div>
                     <p className="text-[11px] text-stone-600">
                       {formatTimeOnly(order.createdAt, activeRestaurant?.timezone)} · Est {order.estimatedPrepMins}m
+                      {order.sessionCode ? ` · ${order.sessionCode}` : ''}
                     </p>
                   </div>
 
@@ -198,11 +200,7 @@ export function KitchenDisplayPage({ standalone = false }: { standalone?: boolea
                           <span className="font-semibold text-stone-900">
                             {item.quantity}x {item.name}
                           </span>
-                          <span
-                            className={`mt-1 h-2.5 w-2.5 rounded-xs border shrink-0 ${
-                              item.isVeg ? 'border-emerald-700 bg-emerald-600' : 'border-red-700 bg-red-600'
-                            }`}
-                          />
+                          <FoodTypeBadge foodType={item.foodType} size="sm" />
                         </div>
                         {item.selectedVariant && (
                           <p className="text-xs text-stone-600">Variant: {item.selectedVariant.name}</p>
