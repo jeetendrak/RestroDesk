@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChefHat, Clock, Maximize2, Minimize2, Volume2, VolumeX } from 'lucide-react';
 import { DashboardLayout } from '../../components/layout/DashboardLayout';
@@ -6,6 +6,7 @@ import { RestaurantLogo } from '../../components/common/RestaurantLogo';
 import { Button, Card, EmptyState, SkeletonRows } from '../../components/common/UiPrimitives';
 import { useRestaurant } from '../../contexts/RestaurantContext';
 import { useToast } from '../../contexts/ToastContext';
+import { useOrderSoundNotifications } from '../../hooks/useOrderSoundNotifications';
 import { useRealtimeOrders } from '../../hooks/useRealtimeOrders';
 import { useSoundAlert } from '../../hooks/useSoundAlert';
 import { formatReadableFirebaseError } from '../../lib/firebase/errors';
@@ -17,12 +18,11 @@ import type { MenuCategory, Order, OrderStatus } from '../../types';
 export function KitchenDisplayPage({ standalone = false }: { standalone?: boolean }) {
   const { activeRestaurant } = useRestaurant();
   const { showToast } = useToast();
-  const { soundEnabled, toggleSound, playChime } = useSoundAlert();
+  const { soundEnabled, toggleSound, playBeep } = useSoundAlert(true);
   const [categories, setCategories] = useState<MenuCategory[]>([]);
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [, setTick] = useState(0);
-  const prevNewCountRef = useRef<number>(0);
 
   const { orders, loading } = useRealtimeOrders({
     restaurantId: activeRestaurant?.id,
@@ -51,13 +51,15 @@ export function KitchenDisplayPage({ standalone = false }: { standalone?: boolea
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   }, [orders, categoryFilter]);
 
-  useEffect(() => {
-    const newCount = kitchenOrders.filter((o) => o.status === 'new').length;
-    if (newCount > prevNewCountRef.current) {
-      playChime();
-    }
-    prevNewCountRef.current = newCount;
-  }, [kitchenOrders, playChime]);
+  useOrderSoundNotifications({
+    orders,
+    loading,
+    restaurantId: activeRestaurant?.id,
+    currency: activeRestaurant?.currency || 'INR',
+    enabled: standalone && Boolean(activeRestaurant?.id),
+    playBeep,
+    showToast,
+  });
 
   const handleToggleFullscreen = async () => {
     try {

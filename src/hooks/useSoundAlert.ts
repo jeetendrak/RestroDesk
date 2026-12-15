@@ -1,8 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-export type AlertTone = 'incoming' | 'accepted' | 'completed';
+export type AlertTone = 'incoming' | 'order' | 'accepted' | 'completed';
 
+const SOUND_STORAGE_KEY = 'restrodesk_sound_alerts';
+const SOUND_SYNC_EVENT = 'restrodesk:sound-toggle';
 let sharedAudioCtx: AudioContext | null = null;
+
+function readInitialSoundState(defaultEnabled: boolean): boolean {
+  if (typeof window === 'undefined') return defaultEnabled;
+  try {
+    const stored = window.localStorage.getItem(SOUND_STORAGE_KEY);
+    if (stored === 'true') return true;
+    if (stored === 'false') return false;
+  } catch {
+    // Ignore storage read errors
+  }
+  return defaultEnabled;
+}
 
 function getOrCreateAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -20,13 +34,28 @@ function getOrCreateAudioContext(): AudioContext | null {
 }
 
 export function useSoundAlert(defaultEnabled = true) {
-  const [soundEnabled, setSoundEnabled] = useState(defaultEnabled);
-  const soundEnabledRef = useRef(defaultEnabled);
+  const [soundEnabled, setSoundEnabled] = useState(() => readInitialSoundState(defaultEnabled));
+  const soundEnabledRef = useRef(soundEnabled);
   soundEnabledRef.current = soundEnabled;
 
   const unlockAudio = useCallback(() => {
     if (!soundEnabledRef.current) return;
     getOrCreateAudioContext();
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleSync = (event: Event) => {
+      const next = (event as CustomEvent<boolean>).detail;
+      if (typeof next === 'boolean') {
+        soundEnabledRef.current = next;
+        setSoundEnabled(next);
+      }
+    };
+    window.addEventListener(SOUND_SYNC_EVENT, handleSync);
+    return () => {
+      window.removeEventListener(SOUND_SYNC_EVENT, handleSync);
+    };
   }, []);
 
   useEffect(() => {
@@ -46,6 +75,14 @@ export function useSoundAlert(defaultEnabled = true) {
     setSoundEnabled((prev) => {
       const next = !prev;
       soundEnabledRef.current = next;
+      try {
+        window.localStorage.setItem(SOUND_STORAGE_KEY, String(next));
+      } catch {
+        // Ignore storage write errors
+      }
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent<boolean>(SOUND_SYNC_EVENT, { detail: next }));
+      }
       if (next) {
         getOrCreateAudioContext();
       }
@@ -81,7 +118,14 @@ export function useSoundAlert(defaultEnabled = true) {
           osc.stop(start + duration + 0.02);
         };
 
-        if (tone === 'incoming') {
+        if (tone === 'order') {
+          // Crisp kitchen/POS new-order chime (ascending bell + attention repeat)
+          playNote(783.99, now, 0.14, 0.24, 'triangle');
+          playNote(987.77, now + 0.1, 0.16, 0.26, 'triangle');
+          playNote(1318.51, now + 0.2, 0.26, 0.28, 'triangle');
+          playNote(987.77, now + 0.48, 0.14, 0.24, 'triangle');
+          playNote(1318.51, now + 0.58, 0.3, 0.28, 'triangle');
+        } else if (tone === 'incoming') {
           // Urgent double service-bell alert
           playNote(880, now, 0.14, 0.24, 'triangle');
           playNote(1174.66, now + 0.11, 0.18, 0.26, 'triangle');
@@ -110,7 +154,7 @@ export function useSoundAlert(defaultEnabled = true) {
   }, []);
 
   const playChime = useCallback(() => {
-    playBeep('incoming');
+    playBeep('order');
   }, [playBeep]);
 
   return { soundEnabled, toggleSound, unlockAudio, playBeep, playChime };

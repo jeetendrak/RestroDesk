@@ -28,6 +28,8 @@ import { RestaurantLogo } from '../common/RestaurantLogo';
 import { useAuth } from '../../contexts/AuthContext';
 import { useRestaurant } from '../../contexts/RestaurantContext';
 import { useToast } from '../../contexts/ToastContext';
+import { useOrderSoundNotifications } from '../../hooks/useOrderSoundNotifications';
+import { useRealtimeOrders } from '../../hooks/useRealtimeOrders';
 import { useRealtimeServiceRequests } from '../../hooks/useRealtimeServiceRequests';
 import { useSoundAlert } from '../../hooks/useSoundAlert';
 import { useWaiterSoundNotifications } from '../../hooks/useWaiterSoundNotifications';
@@ -57,21 +59,43 @@ export function DashboardLayout({
   const navigate = useNavigate();
   const location = useLocation();
 
+  const orderAlertsEnabled = Boolean(
+    activeRestaurant?.id && (permissions.canManageOrders || permissions.canAccessKitchen),
+  );
+  const waiterAlertsEnabled = Boolean(activeRestaurant?.id && permissions.canAccessWaiter);
+
+  const { orders: recentOrders, loading: ordersLoading } = useRealtimeOrders({
+    restaurantId: activeRestaurant?.id,
+    enabled: orderAlertsEnabled,
+    maxLimit: 50,
+  });
+
+  useOrderSoundNotifications({
+    orders: recentOrders,
+    loading: ordersLoading,
+    restaurantId: activeRestaurant?.id,
+    currency: activeRestaurant?.currency || 'INR',
+    enabled: orderAlertsEnabled,
+    playBeep,
+    showToast,
+  });
+
   const { requests: serviceRequests, loading: requestsLoading } = useRealtimeServiceRequests({
     restaurantId: activeRestaurant?.id,
-    enabled: Boolean(activeRestaurant?.id && permissions.canAccessWaiter),
+    enabled: waiterAlertsEnabled,
     maxLimit: 50,
   });
 
   useWaiterSoundNotifications({
     requests: serviceRequests,
     loading: requestsLoading,
-    enabled: Boolean(activeRestaurant?.id && permissions.canAccessWaiter),
+    enabled: waiterAlertsEnabled,
     mode: 'staff',
     playBeep,
     showToast,
   });
 
+  const newOrderCount = recentOrders.filter((o) => o.status === 'new').length;
   const pendingWaiterCalls = serviceRequests.filter((r) => r.status === 'pending').length;
 
   const navItems: NavItem[] = [
@@ -309,6 +333,18 @@ export function DashboardLayout({
 
           <div className="flex items-center gap-2.5 shrink-0">
             {actions}
+            {orderAlertsEnabled &&
+              newOrderCount > 0 &&
+              location.pathname !== '/dashboard/orders' &&
+              location.pathname !== '/dashboard/kitchen' && (
+                <Link
+                  to={permissions.canAccessKitchen ? '/dashboard/kitchen' : '/dashboard/orders'}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-900 hover:bg-emerald-100"
+                >
+                  <ClipboardList className="h-3.5 w-3.5" />
+                  {newOrderCount} New {newOrderCount === 1 ? 'Order' : 'Orders'}
+                </Link>
+              )}
             {permissions.canAccessWaiter && pendingWaiterCalls > 0 && location.pathname !== '/dashboard/waiter' && (
               <Link
                 to="/dashboard/waiter"
@@ -318,11 +354,11 @@ export function DashboardLayout({
                 {pendingWaiterCalls} {pendingWaiterCalls === 1 ? 'Call' : 'Calls'}
               </Link>
             )}
-            {permissions.canAccessWaiter && (
+            {(orderAlertsEnabled || waiterAlertsEnabled) && (
               <button
                 type="button"
                 onClick={toggleSound}
-                title={soundEnabled ? 'Mute waiter alert beeps' : 'Enable waiter alert beeps'}
+                title={soundEnabled ? 'Mute order & waiter alert beeps' : 'Enable order & waiter alert beeps'}
                 className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors ${
                   soundEnabled
                     ? 'border-[#D4AF5A]/50 bg-[#FAF7F0] text-[#8E671F]'
