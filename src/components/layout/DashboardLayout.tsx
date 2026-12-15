@@ -18,12 +18,18 @@ import {
   UserCircle,
   Users,
   UtensilsCrossed,
+  Volume2,
+  VolumeX,
   Wallet,
   X,
 } from 'lucide-react';
 import { Logo } from '../common/Logo';
 import { useAuth } from '../../contexts/AuthContext';
 import { useRestaurant } from '../../contexts/RestaurantContext';
+import { useToast } from '../../contexts/ToastContext';
+import { useRealtimeServiceRequests } from '../../hooks/useRealtimeServiceRequests';
+import { useSoundAlert } from '../../hooks/useSoundAlert';
+import { useWaiterSoundNotifications } from '../../hooks/useWaiterSoundNotifications';
 import { logoutUser } from '../../lib/firebase/auth';
 
 interface NavItem {
@@ -44,9 +50,28 @@ export function DashboardLayout({
 }) {
   const { user, restaurants, isPlatformAdmin } = useAuth();
   const { activeRestaurant, role, permissions, selectRestaurant } = useRestaurant();
+  const { showToast } = useToast();
+  const { soundEnabled, toggleSound, playBeep } = useSoundAlert(true);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
+
+  const { requests: serviceRequests, loading: requestsLoading } = useRealtimeServiceRequests({
+    restaurantId: activeRestaurant?.id,
+    enabled: Boolean(activeRestaurant?.id && permissions.canAccessWaiter),
+    maxLimit: 50,
+  });
+
+  useWaiterSoundNotifications({
+    requests: serviceRequests,
+    loading: requestsLoading,
+    enabled: Boolean(activeRestaurant?.id && permissions.canAccessWaiter),
+    mode: 'staff',
+    playBeep,
+    showToast,
+  });
+
+  const pendingWaiterCalls = serviceRequests.filter((r) => r.status === 'pending').length;
 
   const navItems: NavItem[] = [
     {
@@ -264,7 +289,7 @@ export function DashboardLayout({
             </button>
             <div className="min-w-0">
               <p className="text-[11px] font-medium text-stone-400 truncate">
-                {activeRestaurant?.name || 'RestoFlow'} / {title}
+                {activeRestaurant?.name || 'RestroDesk'} / {title}
               </p>
               <h1 className="font-display text-lg font-semibold text-stone-900 truncate">
                 {title}
@@ -274,6 +299,30 @@ export function DashboardLayout({
 
           <div className="flex items-center gap-2.5 shrink-0">
             {actions}
+            {permissions.canAccessWaiter && pendingWaiterCalls > 0 && location.pathname !== '/dashboard/waiter' && (
+              <Link
+                to="/dashboard/waiter"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold text-amber-900 hover:bg-amber-100"
+              >
+                <Bell className="h-3.5 w-3.5" />
+                {pendingWaiterCalls} {pendingWaiterCalls === 1 ? 'Call' : 'Calls'}
+              </Link>
+            )}
+            {permissions.canAccessWaiter && (
+              <button
+                type="button"
+                onClick={toggleSound}
+                title={soundEnabled ? 'Mute waiter alert beeps' : 'Enable waiter alert beeps'}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors ${
+                  soundEnabled
+                    ? 'border-[#D4AF5A]/50 bg-[#FAF7F0] text-[#8E671F]'
+                    : 'border-stone-200 bg-white text-stone-500'
+                }`}
+              >
+                {soundEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+                <span className="hidden sm:inline">{soundEnabled ? 'Alerts On' : 'Muted'}</span>
+              </button>
+            )}
             {user && !user.emailVerified && user.providerData[0]?.providerId === 'password' && (
               <Link
                 to="/dashboard/profile"

@@ -116,7 +116,7 @@ export function MarketingLayout({ children }: { children: React.ReactNode }) {
           </div>
         </div>
         <div className="mx-auto mt-8 max-w-7xl border-t border-white/10 pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#7D7567]">
-          <span>© {new Date().getFullYear()} RestoFlow Hospitality Systems.</span>
+          <span>© {new Date().getFullYear()} RestroDesk Hospitality Systems.</span>
           <span>Built for independent restaurants & dining groups.</span>
         </div>
       </footer>

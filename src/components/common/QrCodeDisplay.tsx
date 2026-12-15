@@ -87,7 +87,7 @@ export function QrCodeDisplay({
             <h1>${title || 'Scan to Order'}</h1>
             <p>${subtitle || 'Open menu, call waiter & pay from your phone'}</p>
             <img src="${dataUrl}" alt="Table QR Code" />
-            <div class="foot">Powered by RestoFlow</div>
+            <div class="foot">Powered by RestroDesk</div>
           </div>
           <script>window.onload = function() { window.print(); }</script>
         </body>

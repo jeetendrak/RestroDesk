@@ -1,6 +1,6 @@
-# RestoFlow — Multi-Restaurant QR Ordering & Management Platform
+# RestroDesk — Multi-Restaurant QR Ordering & Management Platform
 
-RestoFlow is a multi-tenant hospitality SaaS built with React, TypeScript, Vite, Tailwind CSS, and Firebase (Authentication + Cloud Firestore) designed to run on the **Firebase Spark free plan** and deploy on **Vercel** from GitHub (`main`).
+RestroDesk is a multi-tenant hospitality SaaS built with React, TypeScript, Vite, Tailwind CSS, and Firebase (Authentication + Cloud Firestore) designed to run on the **Firebase Spark free plan** and deploy on **Vercel** from GitHub (`main`).
 
 ## Core Capabilities
 

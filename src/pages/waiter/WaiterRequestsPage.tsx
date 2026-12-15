@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { Bell, CheckCircle2, Clock, Utensils } from 'lucide-react';
+import { Bell, CheckCircle2, Clock, Utensils, Volume2, VolumeX } from 'lucide-react';
 import { DashboardLayout } from '../../components/layout/DashboardLayout';
 import { Button, Card, EmptyState, SkeletonRows, StatusText } from '../../components/common/UiPrimitives';
 import { useAuth } from '../../contexts/AuthContext';
@@ -8,6 +8,8 @@ import { useRestaurant } from '../../contexts/RestaurantContext';
 import { useToast } from '../../contexts/ToastContext';
 import { useRealtimeOrders } from '../../hooks/useRealtimeOrders';
 import { useRealtimeServiceRequests } from '../../hooks/useRealtimeServiceRequests';
+import { useSoundAlert } from '../../hooks/useSoundAlert';
+import { useWaiterSoundNotifications } from '../../hooks/useWaiterSoundNotifications';
 import { formatReadableFirebaseError } from '../../lib/firebase/errors';
 import { formatTimeOnly, getMinutesElapsed } from '../../lib/utils/timezone';
 import { updateOrderStatus } from '../../services/orderService';
@@ -28,10 +30,21 @@ export function WaiterRequestsPage({ standalone = false }: { standalone?: boolea
   const { activeRestaurant } = useRestaurant();
   const { showToast } = useToast();
 
+  const { soundEnabled, toggleSound, unlockAudio, playBeep } = useSoundAlert(true);
+
   const { requests, loading } = useRealtimeServiceRequests({
     restaurantId: activeRestaurant?.id,
     enabled: Boolean(activeRestaurant?.id),
     maxLimit: 100,
+  });
+
+  useWaiterSoundNotifications({
+    requests,
+    loading,
+    enabled: Boolean(activeRestaurant?.id && standalone),
+    mode: 'staff',
+    playBeep,
+    showToast,
   });
 
   const { orders } = useRealtimeOrders({
@@ -47,6 +60,7 @@ export function WaiterRequestsPage({ standalone = false }: { standalone?: boolea
 
   const handleRequestAction = async (req: ServiceRequest, nextStatus: ServiceRequestStatus) => {
     if (!activeRestaurant || !user) return;
+    unlockAudio();
     try {
       await updateServiceRequestStatus(
         activeRestaurant.id,
@@ -55,7 +69,9 @@ export function WaiterRequestsPage({ standalone = false }: { standalone?: boolea
         user.uid,
         user.displayName || user.email || 'Staff',
       );
-      showToast(`Table ${req.tableNumber} request -> ${nextStatus}`, 'success');
+      if (nextStatus !== 'accepted' && nextStatus !== 'completed') {
+        showToast(`Table ${req.tableNumber} request -> ${nextStatus}`, 'success');
+      }
     } catch (err) {
       showToast('Failed to update request', 'error', formatReadableFirebaseError(err));
     }
@@ -238,11 +254,17 @@ export function WaiterRequestsPage({ standalone = false }: { standalone?: boolea
                 Waiter Service Console
               </h1>
             </div>
-            <Link to="/dashboard">
-              <Button variant="outline" size="sm">
-                Back to Admin
+            <div className="flex items-center gap-2">
+              <Button type="button" variant={soundEnabled ? 'gold' : 'outline'} size="sm" onClick={toggleSound}>
+                {soundEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+                {soundEnabled ? 'Alerts On' : 'Muted'}
               </Button>
-            </Link>
+              <Link to="/dashboard">
+                <Button variant="outline" size="sm">
+                  Back to Admin
+                </Button>
+              </Link>
+            </div>
           </div>
           {body}
         </div>

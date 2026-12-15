@@ -16,6 +16,8 @@ import {
   Sparkles,
   Trash2,
   Utensils,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import { QrCodeDisplay } from '../../components/common/QrCodeDisplay';
@@ -24,6 +26,8 @@ import { useCart } from '../../contexts/CartContext';
 import { useToast } from '../../contexts/ToastContext';
 import { useRealtimeOrders } from '../../hooks/useRealtimeOrders';
 import { useRealtimeServiceRequests } from '../../hooks/useRealtimeServiceRequests';
+import { useSoundAlert } from '../../hooks/useSoundAlert';
+import { useWaiterSoundNotifications } from '../../hooks/useWaiterSoundNotifications';
 import { ensureAnonymousCustomerSession } from '../../lib/firebase/auth';
 import { formatReadableFirebaseError } from '../../lib/firebase/errors';
 import { calculateBillBreakdown, formatCurrency, roundMoney } from '../../lib/utils/currency';
@@ -166,6 +170,8 @@ export function CustomerMenuPage() {
     };
   }, [slug, tableCode, token, initScope]);
 
+  const { soundEnabled, toggleSound, unlockAudio, playBeep } = useSoundAlert(true);
+
   const { orders } = useRealtimeOrders({
     restaurantId: restaurant?.id,
     customerUid,
@@ -175,13 +181,22 @@ export function CustomerMenuPage() {
     maxLimit: 25,
   });
 
-  const { requests: serviceRequests } = useRealtimeServiceRequests({
+  const { requests: serviceRequests, loading: requestsLoading } = useRealtimeServiceRequests({
     restaurantId: restaurant?.id,
     customerUid,
     isFirebaseSignedIn,
     guestRequestIds,
     enabled: Boolean(restaurant?.id && customerUid),
     maxLimit: 15,
+  });
+
+  useWaiterSoundNotifications({
+    requests: serviceRequests,
+    loading: requestsLoading,
+    enabled: Boolean(restaurant?.id && customerUid),
+    mode: 'customer',
+    playBeep,
+    showToast,
   });
 
   const activeCategoryIds = useMemo(
@@ -284,6 +299,7 @@ export function CustomerMenuPage() {
 
   const handleSendWaiterRequest = async (type: ServiceRequestType) => {
     if (!restaurant || !table || !customerUid || sendingWaiter) return;
+    unlockAudio();
     setSendingWaiter(true);
     try {
       const created = await createServiceRequest({
@@ -305,6 +321,7 @@ export function CustomerMenuPage() {
           return next;
         });
       }
+      playBeep('incoming');
       setWaiterMessage('');
       setWaiterOpen(false);
       showToast('Request sent to staff', 'success', `A team member is notified for Table ${table.tableNumber}.`);
@@ -434,7 +451,23 @@ export function CustomerMenuPage() {
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={() => setWaiterOpen(true)}
+              onClick={toggleSound}
+              title={soundEnabled ? 'Mute waiter alert sound' : 'Enable waiter alert sound'}
+              className={`inline-flex min-h-[40px] w-[40px] items-center justify-center rounded-xl border transition-colors ${
+                soundEnabled
+                  ? 'border-[#A87C28]/40 bg-[#A87C28]/10 text-[#A87C28]'
+                  : `border-stone-300/40 ${mutedText}`
+              }`}
+              aria-label={soundEnabled ? 'Mute alert sounds' : 'Unmute alert sounds'}
+            >
+              {soundEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                unlockAudio();
+                setWaiterOpen(true);
+              }}
               className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#A87C28]/40 bg-[#A87C28]/12 px-3 text-xs font-semibold text-[#A87C28] hover:bg-[#A87C28]/20 transition-colors"
             >
               <Bell className="h-3.5 w-3.5" />
