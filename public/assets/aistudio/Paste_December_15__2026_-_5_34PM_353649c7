@@ -1,0 +1,1224 @@
+# MASTER BUILD PROMPT — COMPLETE RESTAURANT QR ORDERING & MANAGEMENT PLATFORM
+
+## PROJECT OBJECTIVE
+
+Build a complete, production-oriented, multi-restaurant QR-based ordering and restaurant management SaaS web application inspired by the uploaded reference video.
+
+Study the uploaded video carefully before implementation.
+
+The reference demonstrates:
+1. Customers waiting for a restaurant menu.
+2. Scanning a QR code placed on their table.
+3. Viewing a digital restaurant menu.
+4. Ordering food directly from their smartphones.
+5. Calling a waiter with one tap.
+6. Viewing their order and bill.
+7. Paying using UPI.
+8. Restaurant staff managing orders through a dashboard.
+9. Kitchen order processing.
+10. Menu, Tables, Kitchen, Billing and Finance management.
+
+Recreate this complete experience with similar premium visual quality, transitions, presentation and customer journey.
+
+IMPORTANT: This must be a REAL, WORKING APPLICATION, not a static design, frontend-only prototype, clickable mockup or demonstration with fake functionality.
+
+Every major button, form, action, workflow, database operation and dashboard must work.
+
+Do not leave TODOs, placeholder buttons, fake analytics or non-functional modules.
+
+---
+
+# 1. PROJECT IDENTITY
+
+Working product name: RestoFlow.
+
+The application name, logo, colours, restaurant branding and domain must be configurable.
+
+Build this as a multi-tenant SaaS platform. Multiple independent restaurants must be able to register and manage their own restaurant operations without accessing another restaurant's data.
+
+The product must include:
+
+A. Customer QR ordering application.
+B. Restaurant owner administration dashboard.
+C. Restaurant staff dashboard.
+D. Kitchen display system.
+E. Waiter service management.
+F. Billing and UPI payment management.
+G. Finance and reporting.
+H. Restaurant onboarding and configuration.
+
+Use a premium restaurant technology aesthetic.
+
+Do not copy the QRestro brand or its logo. Create an original brand identity while preserving the visual experience demonstrated in the reference.
+
+# 2. MANDATORY TECHNOLOGY STACK
+
+Use:
+
+- React
+- TypeScript
+- Vite
+- Tailwind CSS
+- Lucide React icons
+- Firebase Authentication
+- Firebase Cloud Firestore
+- Firebase JavaScript SDK
+- React Router
+- React Hook Form where useful
+- Zod for validation
+- A free QR-code generation library
+- Recharts for dashboard charts
+
+Use modular, reusable components.
+
+Do not use paid UI kits, premium themes, paid APIs, paid image services, paid databases or paid notification services.
+
+Do not introduce unnecessary backend infrastructure.
+
+The application must be compatible with GitHub and Vercel deployment.
+
+# 3. FIREBASE CONFIGURATION — MANDATORY
+
+Use my EXISTING Firebase project.
+
+Project name: hotel-booking-cc0ff
+
+Firebase Console:
+https://console.firebase.google.com/project/hotel-booking-cc0ff/overview
+
+Do not create another Firebase project.
+
+Do not replace the project ID.
+
+Implement Firebase Authentication and Cloud Firestore using the official Firebase Web SDK.
+
+Create a centralized Firebase configuration module.
+
+Required environment variables:
+
+VITE_FIREBASE_API_KEY=
+VITE_FIREBASE_AUTH_DOMAIN=
+VITE_FIREBASE_PROJECT_ID=hotel-booking-cc0ff
+VITE_FIREBASE_STORAGE_BUCKET=
+VITE_FIREBASE_MESSAGING_SENDER_ID=
+VITE_FIREBASE_APP_ID=
+
+Create:
+- .env.example
+- Firebase initialization module
+- Authentication service
+- Firestore service
+- Reusable database hooks
+- Firestore security rules
+- Required Firestore indexes
+
+Do not commit actual credentials or secrets to GitHub.
+
+Firebase client configuration must be supplied through environment variables. Do not mistake Firebase's public client API key for a substitute for security rules.
+
+IMPORTANT FREE-PLAN REQUIREMENTS:
+
+The project must work on Firebase Spark without enabling billing.
+
+Do not use:
+- Firebase Cloud Functions.
+- Firebase App Hosting.
+- Paid authentication services.
+- Phone/SMS OTP.
+- Paid payment gateways.
+- Paid messaging services.
+- Any feature requiring Firebase Blaze.
+
+Use email/password authentication.
+
+Use Firestore directly from the client with properly designed Firestore security rules.
+
+If a requested feature requires a paid service, explain the restriction and implement the best working free alternative.
+
+# 4. DESIGN SYSTEM — FOLLOW THE REFERENCE VIDEO
+
+Create a premium, elegant, modern restaurant SaaS application.
+
+CUSTOMER APPLICATION DESIGN:
+
+- Mobile-first design.
+- Elegant dark backgrounds for promotional and marketing screens.
+- Warm champagne gold and muted bronze accents.
+- Cream/off-white digital menu surfaces.
+- High-quality food photography.
+- Smooth transitions and subtle animations.
+- Rounded cards.
+- Beautiful typography.
+- Premium restaurant atmosphere.
+- Excellent spacing and readability.
+
+ADMIN DASHBOARD DESIGN:
+
+- Professional desktop-first dashboard.
+- Dark charcoal or deep forest green sidebar.
+- Gold accent colour.
+- Clean light content area.
+- Elegant charts and data visualisations.
+- Responsive sidebar.
+- Professional tables and forms.
+- Status indicators.
+- Toast notifications.
+- Loading skeletons.
+- Empty states.
+- Confirmation dialogs.
+
+Do not make the application look like a generic admin template.
+
+Create a coherent design system with reusable:
+- Buttons.
+- Inputs.
+- Selects.
+- Dialogs.
+- Cards.
+- Tables.
+- Badges.
+- Tabs.
+- Navigation.
+- Notifications.
+- Loading indicators.
+
+Support mobile, tablet, laptop and desktop screen sizes.
+
+# 5. APPLICATION STRUCTURE
+
+Create the following application sections.
+
+## A. PUBLIC MARKETING WEBSITE
+
+Routes:
+
+/
+ /features
+ /how-it-works
+ /pricing
+ /login
+ /register
+
+Homepage must include:
+
+1. Premium hero section.
+2. Clear product value proposition.
+3. Restaurant QR ordering demonstration.
+4. Scan, Order, Relax messaging.
+5. Feature overview.
+6. Customer ordering workflow.
+7. Restaurant dashboard preview.
+8. Kitchen management preview.
+9. UPI payment demonstration.
+10. Call-to-action section.
+11. Footer.
+
+Use original branding.
+
+The website should explain that customers can scan a table QR, browse the menu, order food, call a waiter and pay digitally.
+
+Pricing page should initially display a free trial/demo offer without implementing paid subscriptions or payment collection.
+
+## B. RESTAURANT REGISTRATION AND ONBOARDING
+
+Create a working registration system.
+
+Features:
+
+- Restaurant owner registration.
+- Email/password signup.
+- Login.
+- Logout.
+- Forgot password.
+- Password reset.
+- Email verification where supported.
+- Protected routes.
+- Session persistence.
+
+After registration, show a guided restaurant onboarding wizard.
+
+Collect:
+
+1. Restaurant name.
+2. Restaurant logo URL.
+3. Restaurant description.
+4. Restaurant address.
+5. Contact number.
+6. Email.
+7. Cuisine type.
+8. Opening hours.
+9. Restaurant currency.
+10. GST configuration.
+11. Service charge configuration.
+12. UPI ID.
+13. UPI payment QR configuration.
+14. Restaurant theme preferences.
+
+Allow the owner to complete onboarding and reach the dashboard.
+
+Every new restaurant must be isolated from all other restaurants.
+
+The first registered user creating a restaurant must become its owner and administrator.
+
+Implement this securely using authenticated Firebase users and Firestore ownership rules.
+
+Do not allow users to assign themselves administrator access to an existing restaurant.
+
+## C. OWNER ADMIN DASHBOARD
+
+Create a complete dashboard with the following sidebar:
+
+- Overview
+- Orders
+- Menu
+- Categories
+- Tables
+- QR Codes
+- Kitchen
+- Waiter Requests
+- Customers
+- Billing
+- Finance
+- Reports
+- Staff
+- Restaurant Settings
+- Profile
+- Logout
+
+Dashboard overview must display real Firestore data:
+
+- Total orders.
+- Today's orders.
+- Pending orders.
+- Preparing orders.
+- Completed orders.
+- Cancelled orders.
+- Today's revenue.
+- Monthly revenue.
+- Average order value.
+- Active tables.
+- Available tables.
+- Pending waiter requests.
+- Pending payments.
+
+Charts:
+
+- Daily sales.
+- Weekly sales.
+- Monthly sales.
+- Order volume.
+- Popular food items.
+- Category-wise sales.
+
+Add date filters.
+
+Do not display hardcoded statistics.
+
+For an empty restaurant, display helpful onboarding states rather than fake data.
+
+## D. MENU MANAGEMENT
+
+Build complete menu management.
+
+Features:
+
+- Create categories.
+- Edit categories.
+- Delete categories.
+- Reorder categories.
+- Enable/disable categories.
+- Create food items.
+- Edit food items.
+- Delete food items.
+- Upload or provide food image URLs.
+- Food description.
+- Item name.
+- Price.
+- Category.
+- Vegetarian/non-vegetarian indicator.
+- Food availability.
+- Bestseller indicator.
+- Recommended item indicator.
+- Preparation time.
+- Optional variants.
+- Optional add-ons.
+- Extra charges.
+- Item-level availability.
+
+For the free version, use externally hosted image URLs. Do not require Firebase Storage.
+
+Menu changes must appear in the customer-facing menu.
+
+Unavailable items must not be orderable.
+
+Support search and category filters.
+
+## E. TABLE MANAGEMENT
+
+Build a fully functional restaurant table management module.
+
+Features:
+
+- Add tables.
+- Edit tables.
+- Delete tables.
+- Table numbers.
+- Table names.
+- Seating capacity.
+- Table location.
+- Table status.
+- Active/inactive status.
+- Current order information.
+- Table availability.
+
+Each table must have its own unique QR code.
+
+QR code must open a URL similar to:
+
+/r/restaurant-slug/t/table-code?token=UNIQUE_RANDOM_TOKEN
+
+The QR code must be linked to the correct restaurant and table.
+
+Create QR codes that can be:
+
+- Displayed.
+- Downloaded as PNG.
+- Printed.
+- Regenerated.
+- Deactivated.
+
+Implement unique, unguessable table tokens.
+
+The customer must not be able to change the table identity by simply editing a URL.
+
+Use Firestore security rules to validate table access and order creation.
+
+## F. CUSTOMER QR MENU APPLICATION
+
+This is one of the most important parts of the application.
+
+When a customer scans a restaurant table QR code:
+
+1. Open the restaurant's branded digital menu.
+2. Identify the restaurant.
+3. Identify the table.
+4. Validate the QR token.
+5. Load the restaurant's published menu.
+6. Display the table number.
+7. Allow browsing without creating an account.
+
+Customer menu layout:
+
+- Restaurant logo.
+- Restaurant name.
+- Table number.
+- Search bar.
+- Category navigation.
+- Food item cards.
+- Food images.
+- Prices.
+- Food descriptions.
+- Veg/non-veg indicators.
+- Bestseller labels.
+- Add buttons.
+- Cart icon.
+- Cart count.
+
+Food detail popup:
+
+- Food image.
+- Description.
+- Price.
+- Quantity selector.
+- Variants.
+- Add-ons.
+- Special instructions.
+- Add to cart.
+
+Shopping cart:
+
+- Item list.
+- Quantity adjustment.
+- Remove item.
+- Add-on pricing.
+- Special instructions.
+- Subtotal.
+- GST if applicable.
+- Service charge if applicable.
+- Grand total.
+
+Customer should be able to place an order without registering.
+
+Use Firebase Anonymous Authentication for customer sessions.
+
+Preserve the cart during navigation and refresh where possible.
+
+Validate item availability and prices before accepting the order.
+
+Create real Firestore orders.
+
+Display an order confirmation screen with:
+
+- Order number.
+- Table number.
+- Ordered items.
+- Total amount.
+- Order status.
+- Estimated preparation time.
+
+## G. ORDER MANAGEMENT
+
+Create complete order lifecycle management.
+
+Order statuses:
+
+- New
+- Accepted
+- Preparing
+- Ready
+- Served
+- Completed
+- Cancelled
+
+The owner and authorised staff must be able to update order statuses.
+
+Customers should see live order progress.
+
+Use Firestore real-time listeners.
+
+Display:
+
+- Order ID.
+- Table number.
+- Items.
+- Quantity.
+- Special instructions.
+- Order time.
+- Total amount.
+- Payment status.
+- Current status.
+
+Support multiple orders from the same table.
+
+Preserve the original order history.
+
+Do not allow customers to edit an order after submission.
+
+If order modification is needed, implement a staff-controlled workflow.
+
+## H. KITCHEN DISPLAY SYSTEM
+
+Create a separate kitchen interface.
+
+It should be easy to use on a tablet or desktop.
+
+Display live incoming orders.
+
+Each order card must show:
+
+- Order number.
+- Table number.
+- Order time.
+- Food items.
+- Quantities.
+- Preparation instructions.
+- Special requests.
+- Current status.
+
+Kitchen workflow:
+
+New order → Accept → Preparing → Ready.
+
+Include:
+
+- Priority indicator.
+- Order age.
+- Preparation time.
+- Category filtering.
+- Sound notification when a new order arrives, with a user-controlled sound setting.
+- Full-screen kitchen mode.
+- Real-time updates.
+
+Do not depend on browser audio autoplay. Enable sound after a staff interaction.
+
+When kitchen staff mark an order ready, the customer and owner dashboard must receive the update.
+
+## I. WAITER REQUEST MANAGEMENT
+
+Build a one-tap waiter calling feature.
+
+On the customer menu, show a prominent:
+
+CALL A WAITER
+
+button.
+
+When tapped, show service request options:
+
+- Call waiter.
+- Request water.
+- Request bill.
+- Request cutlery.
+- Request cleaning.
+- Other assistance.
+
+Allow an optional message.
+
+Create a real Firestore service request with:
+
+- Restaurant ID.
+- Table ID.
+- Request type.
+- Message.
+- Creation time.
+- Status.
+
+Waiter dashboard must display requests instantly.
+
+Request statuses:
+
+- Pending
+- Accepted
+- In Progress
+- Completed
+- Cancelled
+
+Staff must be able to acknowledge and complete requests.
+
+Customers should see their request status.
+
+Prevent repeated accidental submissions by disabling the button during submission and providing clear feedback.
+
+## J. BILLING AND CHECKOUT
+
+Create a professional billing module.
+
+Features:
+
+- View table bill.
+- View order history.
+- Calculate subtotal.
+- Apply GST.
+- Apply configured service charges.
+- Apply authorised discounts.
+- Calculate final amount.
+- Split bills.
+- Generate printable invoices.
+- Download invoices as PDF using a free client-side library.
+- Mark payments as pending, paid, partially paid or refunded.
+- Maintain billing history.
+
+Do not calculate tax using hardcoded assumptions.
+
+Allow restaurant owners to configure tax rates and service charges.
+
+Maintain immutable order pricing snapshots so that future menu price changes do not modify historical bills.
+
+## K. UPI PAYMENT SYSTEM
+
+Implement a free UPI payment workflow.
+
+Restaurant settings must allow the owner to configure:
+
+- UPI ID.
+- Payee name.
+- Payment QR code.
+- Payment instructions.
+
+For customers:
+
+1. View their bill.
+2. Select Pay by UPI.
+3. Display a dynamic UPI payment QR or UPI intent link.
+4. Show the payable amount.
+5. Allow copying the UPI ID.
+6. Allow opening a compatible UPI application.
+7. Enter the UPI transaction/reference ID.
+8. Submit payment confirmation.
+
+Use standard UPI URI formatting.
+
+Do not claim that a payment is successful simply because a customer clicks Pay.
+
+Store customer payment submissions as unverified.
+
+Only authorised restaurant staff can verify a payment and mark it paid.
+
+Display payment status clearly.
+
+Do not integrate Razorpay, Cashfree, PhonePe payment gateway APIs or any other paid gateway at this stage.
+
+Never expose payment secrets.
+
+## L. FINANCE MODULE
+
+Build a working financial dashboard.
+
+Show:
+
+- Total sales.
+- Daily revenue.
+- Weekly revenue.
+- Monthly revenue.
+- Payment breakdown.
+- Cash payments.
+- UPI payments.
+- Pending payments.
+- Refunds.
+- Discounts.
+- Tax collected.
+- Service charges.
+- Net collections.
+
+Provide date filters.
+
+Allow CSV export.
+
+Calculate reports from actual Firestore transactions and completed bills.
+
+Do not count pending or unverified payments as collected revenue.
+
+Avoid double-counting orders and payments.
+
+## M. STAFF MANAGEMENT
+
+Allow restaurant owners to add and manage staff.
+
+Roles:
+
+- Owner.
+- Administrator.
+- Manager.
+- Kitchen staff.
+- Waiter.
+- Cashier.
+
+Implement role-based permissions.
+
+Examples:
+
+Kitchen staff can access kitchen operations but cannot access finance or change restaurant ownership.
+
+Waiters can access service requests and assigned operational functions.
+
+Cashiers can access billing and payment verification.
+
+Managers can manage operations according to their assigned permissions.
+
+Owners can access all restaurant modules.
+
+Use Firestore membership documents and security rules.
+
+Do not rely only on frontend route protection.
+
+## N. REPORTS
+
+Create:
+
+- Sales report.
+- Order report.
+- Food item report.
+- Category report.
+- Table utilisation report.
+- Payment report.
+- Staff activity report.
+
+Provide date-range selection.
+
+Export relevant reports as CSV.
+
+Use actual database data.
+
+## O. RESTAURANT SETTINGS
+
+Provide configurable:
+
+- Restaurant information.
+- Branding.
+- Currency.
+- Time zone.
+- Opening hours.
+- Tax.
+- Service charge.
+- UPI details.
+- Order settings.
+- Customer menu settings.
+- Kitchen settings.
+- Staff permissions.
+
+Use Asia/Kolkata as the initial default time zone, but allow configuration.
+
+Store timestamps consistently and display them in the restaurant's configured time zone.
+
+# 6. FIRESTORE DATABASE DESIGN
+
+Create a scalable, multi-tenant Firestore structure.
+
+Recommended structure:
+
+users/{uid}
+
+restaurants/{restaurantId}
+
+restaurants/{restaurantId}/members/{uid}
+
+restaurants/{restaurantId}/categories/{categoryId}
+
+restaurants/{restaurantId}/menuItems/{itemId}
+
+restaurants/{restaurantId}/tables/{tableId}
+
+restaurants/{restaurantId}/orders/{orderId}
+
+restaurants/{restaurantId}/serviceRequests/{requestId}
+
+restaurants/{restaurantId}/payments/{paymentId}
+
+restaurants/{restaurantId}/customers/{customerId}
+
+restaurants/{restaurantId}/staffActivity/{activityId}
+
+restaurants/{restaurantId}/settings/general
+
+restaurants/{restaurantId}/settings/payment
+
+Use server-independent Firestore transactions or batched writes where appropriate.
+
+Use consistent document IDs and timestamps.
+
+Every restaurant-owned record must include the necessary restaurant and related entity references.
+
+Create appropriate composite indexes.
+
+Implement data validation.
+
+Implement secure ownership and role-based Firestore security rules.
+
+CUSTOMER SECURITY:
+
+- Customers must access only published restaurant menu information.
+- Customers must not read owner financial records.
+- Customers must not read other customers' orders.
+- Customers must not access staff records.
+- Customers must not modify restaurant settings.
+- Customers must not change order prices or payment status.
+- Customers must not access another restaurant's data.
+- Customer order creation must be restricted to valid active table tokens.
+- Customer payment submissions must not be treated as verified payments.
+
+STAFF SECURITY:
+
+- Every operation must validate the authenticated user's restaurant membership and assigned permissions.
+- No cross-restaurant data access.
+- No privilege escalation.
+
+OWNER SECURITY:
+
+- Owners can manage only their own restaurant.
+- Ownership transfer must be controlled.
+- No public access to administrative collections.
+
+Do not use open Firestore rules such as allow read, write: if true.
+
+Create firestore.rules and firestore.indexes.json.
+
+# 7. MULTI-RESTAURANT SAAS ARCHITECTURE
+
+The application must support multiple restaurants.
+
+Every restaurant must have:
+
+- Independent menu.
+- Independent tables.
+- Independent QR codes.
+- Independent orders.
+- Independent staff.
+- Independent billing.
+- Independent payment records.
+- Independent finance reports.
+- Independent settings.
+
+Use restaurant-specific route resolution.
+
+Example:
+
+/r/restaurant-a/t/table-01
+
+/r/restaurant-b/t/table-03
+
+Do not mix data between restaurants.
+
+The application must be designed so additional restaurants can register without changing the source code.
+
+# 8. TECHNICAL QUALITY REQUIREMENTS
+
+Implement:
+
+- Clean component architecture.
+- Reusable hooks.
+- Centralised Firebase services.
+- TypeScript types.
+- Error boundaries.
+- Form validation.
+- Loading states.
+- Empty states.
+- Toast notifications.
+- Confirmation dialogs.
+- Responsive layouts.
+- Proper routing.
+- Authentication persistence.
+- Firestore error handling.
+- Pagination for larger lists.
+- Efficient real-time subscriptions.
+- Listener cleanup.
+- Basic accessibility.
+- Secure Firestore rules.
+- No hardcoded demo statistics.
+- No fake payment confirmations.
+- No fake database responses.
+
+Avoid unnecessary dependencies.
+
+Avoid large monolithic components.
+
+Keep all configuration centralised.
+
+# 9. PROJECT FILE STRUCTURE
+
+Create a clean, maintainable project structure.
+
+Suggested:
+
+src/
+  app/
+  assets/
+  components/
+    common/
+    layout/
+    dashboard/
+    menu/
+    orders/
+    tables/
+    kitchen/
+    waiter/
+    billing/
+  contexts/
+  hooks/
+  lib/
+    firebase/
+    utils/
+    validation/
+  services/
+  types/
+  pages/
+    marketing/
+    auth/
+    customer/
+    owner/
+    kitchen/
+    waiter/
+  routes/
+  styles/
+
+public/
+
+firestore.rules
+
+firestore.indexes.json
+
+.env.example
+
+vercel.json
+
+README.md
+
+package.json
+
+tsconfig.json
+
+vite.config.ts
+
+You may improve this structure if necessary, but maintain clear separation of responsibilities.
+
+# 10. GITHUB INTEGRATION — CRITICAL
+
+I will use BOTH Google AI Studio and VS Code.
+
+GitHub must be the single source of truth.
+
+Use one repository and one main branch.
+
+Do not create unnecessary branches.
+
+Do not maintain separate disconnected AI Studio and VS Code projects.
+
+The same files must be available in both environments.
+
+INITIAL SETUP:
+
+- Build the application in AI Studio.
+- Connect GitHub using its built-in GitHub integration.
+- Create or link the repository.
+- Push the complete project to main.
+
+SUBSEQUENT WORK:
+
+When editing in AI Studio:
+- Pull the latest GitHub version first.
+- Make changes.
+- Review the changes.
+- Push to main.
+
+When editing in VS Code:
+- Pull latest main.
+- Make changes.
+- Run build and relevant tests.
+- Commit changes.
+- Push to main.
+
+Before switching environments, synchronise changes.
+
+Do not overwrite newer files.
+
+Resolve merge conflicts carefully.
+
+Never delete working modules just to simplify the build.
+
+Create a useful README explaining setup, environment variables, Firebase configuration, development, testing, GitHub sync and deployment.
+
+# 11. VERCEL DEPLOYMENT
+
+The final production application will be hosted on Vercel.
+
+Prepare the application for deployment from GitHub.
+
+Requirements:
+
+- Vite production build.
+- Correct SPA routing.
+- Vercel configuration.
+- Environment variable support.
+- Production Firebase configuration.
+- No hardcoded localhost URLs.
+- No exposed secrets.
+- No dependency on AI Studio preview URLs.
+
+Use:
+
+npm install
+
+npm run dev
+
+npm run build
+
+npm run preview
+
+Configure Vercel to deploy from the main branch.
+
+Build command: npm run build
+
+Output directory: dist
+
+Add SPA fallback routing where required.
+
+Do not deploy using Firebase Hosting or Cloud Run.
+
+Vercel is the final hosting platform.
+
+# 12. DEMO AND INITIAL SETUP
+
+Provide an easy way to test the application.
+
+Implement a guided first-restaurant setup.
+
+Create a sample menu option only when explicitly selected by the owner.
+
+Never mix sample records with production restaurant data.
+
+Provide sample categories such as:
+
+- Starters.
+- Main Course.
+- Indian Breads.
+- Rice and Biryani.
+- Desserts.
+- Beverages.
+
+Allow the owner to add and edit everything.
+
+Provide a setup checklist on the first dashboard visit.
+
+# 13. END-TO-END FUNCTIONAL TESTING
+
+Do not declare the project complete simply because the application builds.
+
+Test the actual workflows.
+
+TEST 1 — REGISTRATION
+
+- Register a restaurant owner.
+- Verify authentication.
+- Create a restaurant.
+- Verify owner permissions.
+
+TEST 2 — MENU
+
+- Add a category.
+- Add food items.
+- Edit an item.
+- Disable an item.
+- Verify customer menu updates.
+
+TEST 3 — TABLES
+
+- Create tables.
+- Generate QR codes.
+- Download QR codes.
+- Open a QR URL.
+- Verify restaurant and table identification.
+
+TEST 4 — CUSTOMER ORDER
+
+- Open a table QR.
+- Browse menu.
+- Add food.
+- Change quantities.
+- Submit order.
+- Verify order in Firestore.
+- Verify owner dashboard update.
+
+TEST 5 — KITCHEN
+
+- Receive a new order.
+- Accept order.
+- Mark preparing.
+- Mark ready.
+- Verify live status updates.
+
+TEST 6 — WAITER
+
+- Submit waiter request.
+- Receive request in waiter dashboard.
+- Accept request.
+- Complete request.
+- Verify customer sees status.
+
+TEST 7 — BILLING
+
+- Generate bill.
+- Calculate taxes.
+- Verify totals.
+- Generate printable invoice.
+- Export invoice.
+
+TEST 8 — UPI
+
+- Generate payment QR or intent.
+- Submit transaction reference.
+- Verify payment remains pending.
+- Verify authorised cashier can mark it paid.
+- Verify finance reports.
+
+TEST 9 — MULTI-TENANT SECURITY
+
+- Create two separate restaurants.
+- Verify data separation.
+- Verify one owner cannot access another restaurant's private data.
+- Verify staff permissions.
+- Test Firestore rules.
+
+TEST 10 — DEPLOYMENT
+
+- Run production build.
+- Fix TypeScript errors.
+- Fix build errors.
+- Verify routing.
+- Verify Firebase connection.
+- Verify environment variables.
+
+If a test cannot be performed because Firebase configuration or credentials are missing, clearly identify the exact requirement. Never pretend that the test passed.
+
+# 14. BUILD EXECUTION STRATEGY
+
+Do not attempt to create a large application as one unstructured component.
+
+Build in logical stages while preserving the complete architecture.
+
+STAGE 1:
+Project foundation, branding, routing, Firebase setup, authentication and onboarding.
+
+STAGE 2:
+Restaurant dashboard, menu and category management, tables and QR generation.
+
+STAGE 3:
+Customer QR menu, shopping cart and order creation.
+
+STAGE 4:
+Live order management, kitchen display and waiter requests.
+
+STAGE 5:
+Billing, UPI payment workflow and finance.
+
+STAGE 6:
+Staff management, reporting and restaurant settings.
+
+STAGE 7:
+Security rules, indexes, testing, performance and deployment preparation.
+
+After every stage:
+- Run the application.
+- Check the browser console.
+- Check the build.
+- Fix errors before proceeding.
+- Preserve all existing working features.
+- Keep GitHub synchronised at appropriate milestones.
+
+Do not stop after creating the frontend.
+
+Continue until the major workflows are implemented and verified.
+
+# 15. FINAL DELIVERY REQUIREMENTS
+
+At completion, provide:
+
+1. Complete source code.
+2. Working React application.
+3. Firebase integration.
+4. Authentication.
+5. Firestore database implementation.
+6. Firestore security rules.
+7. Firestore indexes.
+8. Working customer QR menu.
+9. Working cart and order placement.
+10. Working kitchen dashboard.
+11. Working waiter request management.
+12. Working billing.
+13. Working UPI payment submission and verification workflow.
+14. Working finance dashboard.
+15. Staff management.
+16. Responsive marketing website.
+17. README documentation.
+18. .env.example.
+19. GitHub synchronisation.
+20. Vercel deployment readiness.
+
+IMPORTANT FINAL INSTRUCTIONS:
+
+- Do not replace actual functionality with mockups.
+- Do not use fake Firestore data for production functionality.
+- Do not use paid services.
+- Do not introduce Firebase Blaze dependencies.
+- Do not expose credentials.
+- Do not compromise database security.
+- Do not remove functionality during subsequent improvements.
+- Do not report features as complete unless implemented and verified.
+
+FIRST ACTION:
+
+Inspect the uploaded reference video, understand the customer experience and restaurant dashboard, then create the complete project architecture.
+
+Before implementation, explain the proposed file structure, Firebase data model, security architecture and development stages.
+
+Then begin implementation.
+
+The objective is to deliver a complete, functional restaurant QR ordering and management platform that can be developed in Google AI Studio, maintained in VS Code, synchronised through GitHub and deployed to Vercel using free service plans.

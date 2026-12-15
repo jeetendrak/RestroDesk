@@ -1,0 +1,6 @@
+{
+  "name": "RestoFlow",
+  "description": "Multi-restaurant QR table ordering, kitchen display, waiter service, billing, and UPI management SaaS platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
