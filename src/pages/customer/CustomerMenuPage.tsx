@@ -204,6 +204,20 @@ export function CustomerMenuPage() {
     [categories],
   );
 
+  const openServiceRequests = useMemo(
+    () => serviceRequests.filter((r) => r.status !== 'completed' && r.status !== 'cancelled'),
+    [serviceRequests],
+  );
+
+  const SERVICE_TYPE_LABELS: Record<ServiceRequestType, string> = {
+    call_waiter: 'Call Waiter',
+    water: 'Water, Please',
+    bill: 'Bring the Bill',
+    cutlery: 'Extra Cutlery',
+    cleaning: 'Clean Table',
+    other: 'Other Assistance',
+  };
+
   const filteredDishes = useMemo(() => {
     return menuItems.filter((item) => {
       if (!activeCategoryIds.has(item.categoryId)) return false;
@@ -299,6 +313,14 @@ export function CustomerMenuPage() {
 
   const handleSendWaiterRequest = async (type: ServiceRequestType) => {
     if (!restaurant || !table || !customerUid || sendingWaiter) return;
+    if (openServiceRequests.some((r) => r.type === type)) {
+      showToast(
+        'Request already active',
+        'info',
+        `${SERVICE_TYPE_LABELS[type]} is already open for Table ${table.tableNumber}.`,
+      );
+      return;
+    }
     unlockAudio();
     setSendingWaiter(true);
     try {
@@ -471,7 +493,11 @@ export function CustomerMenuPage() {
               className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#A87C28]/40 bg-[#A87C28]/12 px-3 text-xs font-semibold text-[#A87C28] hover:bg-[#A87C28]/20 transition-colors"
             >
               <Bell className="h-3.5 w-3.5" />
-              <span>Call Waiter</span>
+              <span>
+                {openServiceRequests.length > 0
+                  ? `Call Waiter (${openServiceRequests.length})`
+                  : 'Call Waiter'}
+              </span>
             </button>
           </div>
         </div>
@@ -479,7 +505,7 @@ export function CustomerMenuPage() {
 
       <div className="mx-auto max-w-5xl px-4 pt-4">
         {/* Segmented Menu / Live Orders Switch */}
-        <div className="flex items-center justify-between gap-3 mb-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div className={`inline-flex rounded-xl p-1 border ${cardBg}`}>
             <button
               type="button"
@@ -505,12 +531,55 @@ export function CustomerMenuPage() {
             </button>
           </div>
 
-          {serviceRequests.length > 0 && (
+          {openServiceRequests.length === 0 && serviceRequests.length > 0 && (
             <span className={`text-xs font-medium ${mutedText}`}>
-              Waiter Request: <StatusText status={serviceRequests[0].status} />
+              Last Waiter Request ({SERVICE_TYPE_LABELS[serviceRequests[0].type]}):{' '}
+              <StatusText status={serviceRequests[0].status} />
             </span>
           )}
         </div>
+
+        {/* All Active Waiter Requests Live Tracker */}
+        {openServiceRequests.length > 0 && (
+          <div className={`mb-4 rounded-2xl border p-3.5 space-y-2 ${cardBg}`}>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-semibold flex items-center gap-1.5">
+                <Bell className="h-3.5 w-3.5 text-[#A87C28]" />
+                Active Waiter Requests ({openServiceRequests.length})
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  unlockAudio();
+                  setWaiterOpen(true);
+                }}
+                className="text-[11px] font-semibold text-[#A87C28] hover:underline"
+              >
+                + New Request
+              </button>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {openServiceRequests.map((req) => (
+                <div
+                  key={req.id}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-stone-200/40 px-3 py-2 text-xs"
+                >
+                  <div className="min-w-0">
+                    <p className="font-semibold truncate">
+                      {SERVICE_TYPE_LABELS[req.type]}
+                    </p>
+                    <p className={`text-[11px] truncate ${mutedText}`}>
+                      {formatTimeOnly(req.createdAt, restaurant.timezone)}
+                      {req.handledByName ? ` · ${req.handledByName}` : ''}
+                      {req.message ? ` · “${req.message}”` : ''}
+                    </p>
+                  </div>
+                  <StatusText status={req.status} />
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {activeTab === 'menu' ? (
           <>
@@ -644,6 +713,38 @@ export function CustomerMenuPage() {
         ) : (
           /* Live Orders, Waiter Requests & UPI Checkout Tab */
           <div className="space-y-4">
+            {serviceRequests.length > 0 && (
+              <div className={`rounded-2xl border p-4 space-y-2.5 ${cardBg}`}>
+                <div className="flex items-center justify-between">
+                  <h2 className="font-display text-sm font-semibold">
+                    Waiter & Service Requests ({serviceRequests.length})
+                  </h2>
+                  {openServiceRequests.length > 0 && (
+                    <span className="text-[11px] font-semibold text-[#A87C28]">
+                      {openServiceRequests.length} open
+                    </span>
+                  )}
+                </div>
+                <div className="divide-y divide-stone-200/20">
+                  {serviceRequests.map((req) => (
+                    <div key={req.id} className="flex items-center justify-between gap-3 py-2 text-xs">
+                      <div className="min-w-0">
+                        <p className="font-semibold">
+                          {SERVICE_TYPE_LABELS[req.type]}
+                        </p>
+                        <p className={`text-[11px] ${mutedText}`}>
+                          {formatTimeOnly(req.createdAt, restaurant.timezone)}
+                          {req.handledByName ? ` · Handled by ${req.handledByName}` : ''}
+                          {req.message ? ` · “${req.message}”` : ''}
+                        </p>
+                      </div>
+                      <StatusText status={req.status} />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {orders.length === 0 ? (
               <div className={`rounded-2xl border p-10 text-center ${cardBg}`}>
                 <Receipt className="mx-auto h-7 w-7 opacity-40" />
@@ -1055,6 +1156,25 @@ export function CustomerMenuPage() {
         subtitle={`Staff will be dispatched immediately to Table ${table.tableNumber}.`}
       >
         <div className="space-y-4">
+          {openServiceRequests.length > 0 && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 space-y-1.5">
+              <p className="text-[11px] font-semibold text-amber-900">
+                Currently Open Requests ({openServiceRequests.length})
+              </p>
+              <div className="space-y-1">
+                {openServiceRequests.map((req) => (
+                  <div key={req.id} className="flex items-center justify-between text-xs text-stone-800">
+                    <span>
+                      {SERVICE_TYPE_LABELS[req.type]}
+                      {req.message ? ` (${req.message})` : ''}
+                    </span>
+                    <StatusText status={req.status} />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           <input
             type="text"
             placeholder="Optional message (e.g. 2 glasses of warm water)"
@@ -1070,17 +1190,25 @@ export function CustomerMenuPage() {
               { type: 'cutlery', label: 'Extra Cutlery' },
               { type: 'cleaning', label: 'Clean Table' },
               { type: 'other', label: 'Other Assistance' },
-            ] as const).map((opt) => (
-              <button
-                key={opt.type}
-                type="button"
-                disabled={sendingWaiter}
-                onClick={() => void handleSendWaiterRequest(opt.type)}
-                className="min-h-[48px] rounded-xl border border-stone-200 bg-[#FAF7F0] px-3 text-xs font-semibold text-stone-900 hover:border-[#A87C28] hover:bg-[#F3ECE0] disabled:opacity-50 transition-colors"
-              >
-                {opt.label}
-              </button>
-            ))}
+            ] as const).map((opt) => {
+              const activeMatch = openServiceRequests.find((r) => r.type === opt.type);
+              return (
+                <button
+                  key={opt.type}
+                  type="button"
+                  disabled={sendingWaiter || Boolean(activeMatch)}
+                  onClick={() => void handleSendWaiterRequest(opt.type)}
+                  className="min-h-[48px] rounded-xl border border-stone-200 bg-[#FAF7F0] px-3 py-2 text-xs font-semibold text-stone-900 hover:border-[#A87C28] hover:bg-[#F3ECE0] disabled:opacity-55 transition-colors flex flex-col items-center justify-center"
+                >
+                  <span>{opt.label}</span>
+                  {activeMatch && (
+                    <span className="mt-0.5 text-[10px] font-medium capitalize text-[#8E671F]">
+                      Active ({activeMatch.status.replace('_', ' ')})
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </div>
         </div>
       </Modal>
