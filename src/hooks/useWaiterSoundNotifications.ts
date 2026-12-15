@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { triggerCustomerBackgroundAlert } from '../lib/utils/browserNotifications';
 import type { ServiceRequest, ServiceRequestStatus, ServiceRequestType } from '../types';
 import type { AlertTone } from './useSoundAlert';
 
@@ -71,22 +72,47 @@ export function useWaiterSoundNotifications(params: {
           }
         }
       } else {
-        // Customer mode: alert when waiter accepts or completes a request
+        // Customer mode: alert with sound, toast, and OS/background notification on every waiter update
         if (prevStatus && prevStatus !== req.status) {
           if (req.status === 'accepted') {
+            const title = `Waiter accepted your ${label.toLowerCase()}`;
+            const body = `${req.handledByName || 'A team member'} is on the way to Table ${req.tableNumber}.`;
             playBeep('accepted');
-            showToast?.(
-              'Waiter accepted your request',
-              'success',
-              `${req.handledByName || 'A team member'} is on the way to Table ${req.tableNumber}.`,
-            );
+            showToast?.(title, 'success', body);
+            void triggerCustomerBackgroundAlert({
+              title,
+              body,
+              tag: `waiter-req-${req.id}-accepted`,
+            });
+          } else if (req.status === 'in_progress') {
+            const title = `${label} in progress · Table ${req.tableNumber}`;
+            const body = `${req.handledByName || 'Your waiter'} is attending to your request.`;
+            playBeep('accepted');
+            showToast?.(title, 'info', body);
+            void triggerCustomerBackgroundAlert({
+              title,
+              body,
+              tag: `waiter-req-${req.id}-progress`,
+            });
           } else if (req.status === 'completed') {
+            const title = `Waiter request completed · Table ${req.tableNumber}`;
+            const body = `Your ${label.toLowerCase()} for Table ${req.tableNumber} has been completed.`;
             playBeep('completed');
-            showToast?.(
-              'Waiter request completed',
-              'success',
-              `Your ${label.toLowerCase()} for Table ${req.tableNumber} is complete.`,
-            );
+            showToast?.(title, 'success', body);
+            void triggerCustomerBackgroundAlert({
+              title,
+              body,
+              tag: `waiter-req-${req.id}-completed`,
+            });
+          } else if (req.status === 'cancelled') {
+            const title = `${label} update · Table ${req.tableNumber}`;
+            const body = `Your ${label.toLowerCase()} request was closed.`;
+            showToast?.(title, 'info', body);
+            void triggerCustomerBackgroundAlert({
+              title,
+              body,
+              tag: `waiter-req-${req.id}-cancelled`,
+            });
           }
         }
       }

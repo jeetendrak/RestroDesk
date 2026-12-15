@@ -1,17 +1,78 @@
-import React, { useState } from 'react';
-import { Link, NavLink } from 'react-router-dom';
-import { Menu, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { ArrowRight, Menu, Utensils, X } from 'lucide-react';
 import { Logo } from '../common/Logo';
 import { useAuth } from '../../contexts/AuthContext';
+import {
+  loadActiveTableSession,
+  markSkipAutoResumeForTab,
+  shouldSkipAutoResumeForTab,
+  type ActiveTableSession,
+} from '../../lib/utils/activeSession';
 
 export function MarketingLayout({ children }: { children: React.ReactNode }) {
-  const { user } = useAuth();
+  const { user, authReady } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [activeSession, setActiveSession] = useState<ActiveTableSession | null>(() =>
+    loadActiveTableSession(),
+  );
+  const navigate = useNavigate();
+  const location = useLocation();
 
   const isAuthenticated = Boolean(user && !user.isAnonymous);
 
+  useEffect(() => {
+    const session = loadActiveTableSession();
+    setActiveSession(session);
+    if (
+      authReady &&
+      session &&
+      !isAuthenticated &&
+      location.pathname === '/' &&
+      !shouldSkipAutoResumeForTab()
+    ) {
+      navigate(session.url, { replace: true });
+    }
+  }, [authReady, isAuthenticated, location.pathname, navigate]);
+
   return (
     <div className="min-h-screen bg-[#110E0B] text-[#F7F3EA] flex flex-col">
+      {activeSession && (
+        <div className="border-b border-[#D4AF5A]/40 bg-[#1B1611] px-4 py-2.5 text-xs">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-[#FAF7F0]">
+              <Utensils className="h-3.5 w-3.5 text-[#D4AF5A] shrink-0" />
+              <span>
+                Active session at <strong>{activeSession.restaurantName}</strong> · Table{' '}
+                <strong>{activeSession.tableNumber}</strong>
+                {activeSession.openWaiterCount > 0 &&
+                  ` · ${activeSession.openWaiterCount} open waiter ${activeSession.openWaiterCount === 1 ? 'request' : 'requests'}`}
+                {activeSession.openOrderCount > 0 &&
+                  ` · ${activeSession.openOrderCount} active ${activeSession.openOrderCount === 1 ? 'order' : 'orders'}`}
+              </span>
+            </div>
+            <div className="flex items-center gap-3 shrink-0">
+              <Link
+                to={activeSession.url}
+                className="inline-flex items-center gap-1 rounded-lg bg-[#D4AF5A] px-3 py-1 font-semibold text-[#110E0B] hover:bg-[#c49f4c]"
+              >
+                Return to Table
+                <ArrowRight className="h-3 w-3" />
+              </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  markSkipAutoResumeForTab();
+                  setActiveSession(null);
+                }}
+                className="text-[11px] text-[#B5AD99] hover:text-white"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       <header className="sticky top-0 z-40 border-b border-white/10 bg-[#110E0B]/90 backdrop-blur-md">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-8 px-6 py-4">
           <Link to="/" className="whitespace-nowrap shrink-0">

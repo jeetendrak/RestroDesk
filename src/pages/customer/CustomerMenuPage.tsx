@@ -25,12 +25,26 @@ import { RestaurantLogo } from '../../components/common/RestaurantLogo';
 import { Button, DishImage, Modal, StatusText } from '../../components/common/UiPrimitives';
 import { useCart } from '../../contexts/CartContext';
 import { useToast } from '../../contexts/ToastContext';
+import { useOrderSoundNotifications } from '../../hooks/useOrderSoundNotifications';
 import { useRealtimeOrders } from '../../hooks/useRealtimeOrders';
 import { useRealtimeServiceRequests } from '../../hooks/useRealtimeServiceRequests';
 import { useSoundAlert } from '../../hooks/useSoundAlert';
 import { useWaiterSoundNotifications } from '../../hooks/useWaiterSoundNotifications';
 import { ensureAnonymousCustomerSession } from '../../lib/firebase/auth';
 import { formatReadableFirebaseError } from '../../lib/firebase/errors';
+import {
+  clearCompletedTableHistory,
+  getGuestOrdersStorageKey,
+  getGuestRequestsStorageKey,
+  saveActiveTableSession,
+} from '../../lib/utils/activeSession';
+import {
+  getNotificationPermission,
+  registerNotificationServiceWorker,
+  requestBrowserNotificationPermission,
+  stopTabTitleAlert,
+  type NotificationPermissionState,
+} from '../../lib/utils/browserNotifications';
 import { calculateBillBreakdown, formatCurrency, roundMoney } from '../../lib/utils/currency';
 import { downloadOrderInvoicePdf } from '../../lib/utils/pdf';
 import { formatTimeOnly } from '../../lib/utils/timezone';
@@ -111,6 +125,25 @@ export function CustomerMenuPage() {
   const [utrInput, setUtrInput] = useState('');
   const [submittingUpi, setSubmittingUpi] = useState(false);
 
+  // Background browser notification permission
+  const [notifPermission, setNotifPermission] = useState<NotificationPermissionState>(() =>
+    getNotificationPermission(),
+  );
+
+  useEffect(() => {
+    void registerNotificationServiceWorker();
+    const onVisChange = () => {
+      if (!document.hidden) {
+        stopTabTitleAlert();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisChange);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisChange);
+      stopTabTitleAlert();
+    };
+  }, []);
+
   useEffect(() => {
     let active = true;
     async function init() {
@@ -143,8 +176,8 @@ export function CustomerMenuPage() {
         setIsFirebaseSignedIn(guest.isFirebaseSignedIn);
         if (!guest.isFirebaseSignedIn) {
           try {
-            const storedOrders = localStorage.getItem(`restoflow_guest_orders_${rest.id}_${tbl.tableId}`);
-            const storedReqs = localStorage.getItem(`restoflow_guest_reqs_${rest.id}_${tbl.tableId}`);
+            const storedOrders = localStorage.getItem(getGuestOrdersStorageKey(rest.id, tbl.tableId));
+            const storedReqs = localStorage.getItem(getGuestRequestsStorageKey(rest.id, tbl.tableId));
             setGuestOrderIds(storedOrders ? (JSON.parse(storedOrders) as string[]) : []);
             setGuestRequestIds(storedReqs ? (JSON.parse(storedReqs) as string[]) : []);
           } catch {
@@ -173,7 +206,7 @@ export function CustomerMenuPage() {
 
   const { soundEnabled, toggleSound, unlockAudio, playBeep } = useSoundAlert(true);
 
-  const { orders } = useRealtimeOrders({
+  const { orders, loading: ordersLoading } = useRealtimeOrders({
     restaurantId: restaurant?.id,
     customerUid,
     isFirebaseSignedIn,
@@ -191,6 +224,17 @@ export function CustomerMenuPage() {
     maxLimit: 15,
   });
 
+  useOrderSoundNotifications({
+    orders,
+    loading: ordersLoading,
+    restaurantId: restaurant?.id,
+    currency: restaurant?.currency || 'INR',
+    enabled: Boolean(restaurant?.id && customerUid),
+    mode: 'customer',
+    playBeep,
+    showToast,
+  });
+
   useWaiterSoundNotifications({
     requests: serviceRequests,
     loading: requestsLoading,
@@ -205,10 +249,48 @@ export function CustomerMenuPage() {
     [categories],
   );
 
+  const openOrders = useMemo(
+    () =>
+      orders.filter(
+        (o) =>
+          (o.status !== 'completed' && o.status !== 'cancelled') ||
+          (o.status !== 'cancelled' && o.paymentStatus !== 'paid'),
+      ),
+    [orders],
+  );
+
   const openServiceRequests = useMemo(
     () => serviceRequests.filter((r) => r.status !== 'completed' && r.status !== 'cancelled'),
     [serviceRequests],
   );
+
+  // Set page title & persist active table history until all orders & waiter requests finish
+  useEffect(() => {
+    if (!restaurant || !table) return;
+    if (!document.hidden) {
+      document.title = `${restaurant.name} · Table ${table.tableNumber}`;
+    }
+  }, [restaurant, table]);
+
+  useEffect(() => {
+    if (loading || ordersLoading || requestsLoading || !restaurant || !table) return;
+    if (openOrders.length > 0 || openServiceRequests.length > 0) {
+      saveActiveTableSession({
+        url: `${window.location.pathname}${window.location.search}`,
+        restaurantId: restaurant.id,
+        restaurantName: restaurant.name,
+        restaurantLogoUrl: restaurant.logoUrl || '',
+        tableId: table.tableId,
+        tableNumber: table.tableNumber,
+        tableName: table.tableName,
+        openOrderCount: openOrders.length,
+        openWaiterCount: openServiceRequests.length,
+        updatedAt: new Date().toISOString(),
+      });
+    } else {
+      clearCompletedTableHistory(restaurant.id, table.tableId);
+    }
+  }, [loading, ordersLoading, requestsLoading, restaurant, table, openOrders.length, openServiceRequests.length]);
 
   const SERVICE_TYPE_LABELS: Record<ServiceRequestType, string> = {
     call_waiter: 'Call Waiter',
@@ -269,8 +351,31 @@ export function CustomerMenuPage() {
     setActiveDish(null);
   };
 
+  const handleEnableBackgroundAlerts = async () => {
+    unlockAudio();
+    const perm = await requestBrowserNotificationPermission();
+    setNotifPermission(perm);
+    if (perm === 'granted') {
+      showToast(
+        'Background alerts enabled',
+        'success',
+        'You will get a notification whenever your waiter or order status updates.',
+      );
+    } else if (perm === 'denied') {
+      showToast(
+        'Notifications blocked by browser',
+        'info',
+        'Allow notifications in your browser site settings for minimized tab alerts.',
+      );
+    }
+  };
+
   const handlePlaceOrder = async () => {
     if (!restaurant || !table || !customerUid || cartItems.length === 0) return;
+    unlockAudio();
+    if (notifPermission === 'default') {
+      void requestBrowserNotificationPermission().then(setNotifPermission);
+    }
     setPlacingOrder(true);
     try {
       const freshItems = await listMenuItems(restaurant.id);
@@ -290,13 +395,25 @@ export function CustomerMenuPage() {
         setGuestOrderIds((prev) => {
           const next = [placed.id, ...prev.filter((id) => id !== placed.id)].slice(0, 25);
           try {
-            localStorage.setItem(`restoflow_guest_orders_${restaurant.id}_${table.tableId}`, JSON.stringify(next));
+            localStorage.setItem(getGuestOrdersStorageKey(restaurant.id, table.tableId), JSON.stringify(next));
           } catch {
             // ignore storage errors
           }
           return next;
         });
       }
+      saveActiveTableSession({
+        url: `${window.location.pathname}${window.location.search}`,
+        restaurantId: restaurant.id,
+        restaurantName: restaurant.name,
+        restaurantLogoUrl: restaurant.logoUrl || '',
+        tableId: table.tableId,
+        tableNumber: table.tableNumber,
+        tableName: table.tableName,
+        openOrderCount: openOrders.length + 1,
+        openWaiterCount: openServiceRequests.length,
+        updatedAt: new Date().toISOString(),
+      });
       clearCart();
       setCartOpen(false);
       setActiveTab('orders');
@@ -323,6 +440,9 @@ export function CustomerMenuPage() {
       return;
     }
     unlockAudio();
+    if (notifPermission === 'default') {
+      void requestBrowserNotificationPermission().then(setNotifPermission);
+    }
     setSendingWaiter(true);
     try {
       const created = await createServiceRequest({
@@ -337,13 +457,25 @@ export function CustomerMenuPage() {
         setGuestRequestIds((prev) => {
           const next = [created.id, ...prev.filter((id) => id !== created.id)].slice(0, 15);
           try {
-            localStorage.setItem(`restoflow_guest_reqs_${restaurant.id}_${table.tableId}`, JSON.stringify(next));
+            localStorage.setItem(getGuestRequestsStorageKey(restaurant.id, table.tableId), JSON.stringify(next));
           } catch {
             // ignore storage errors
           }
           return next;
         });
       }
+      saveActiveTableSession({
+        url: `${window.location.pathname}${window.location.search}`,
+        restaurantId: restaurant.id,
+        restaurantName: restaurant.name,
+        restaurantLogoUrl: restaurant.logoUrl || '',
+        tableId: table.tableId,
+        tableNumber: table.tableNumber,
+        tableName: table.tableName,
+        openOrderCount: openOrders.length,
+        openWaiterCount: openServiceRequests.length + 1,
+        updatedAt: new Date().toISOString(),
+      });
       playBeep('incoming');
       setWaiterMessage('');
       setWaiterOpen(false);
@@ -537,22 +669,38 @@ export function CustomerMenuPage() {
 
         {/* All Active Waiter Requests Live Tracker */}
         {openServiceRequests.length > 0 && (
-          <div className={`mb-4 rounded-2xl border p-3.5 space-y-2 ${cardBg}`}>
-            <div className="flex items-center justify-between gap-2">
+          <div className={`mb-4 rounded-2xl border p-3.5 space-y-2.5 ${cardBg}`}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs font-semibold flex items-center gap-1.5">
                 <Bell className="h-3.5 w-3.5 text-[#A87C28]" />
                 Active Waiter Requests ({openServiceRequests.length})
               </p>
-              <button
-                type="button"
-                onClick={() => {
-                  unlockAudio();
-                  setWaiterOpen(true);
-                }}
-                className="text-[11px] font-semibold text-[#A87C28] hover:underline"
-              >
-                + New Request
-              </button>
+              <div className="flex items-center gap-3">
+                {notifPermission === 'default' && (
+                  <button
+                    type="button"
+                    onClick={() => void handleEnableBackgroundAlerts()}
+                    className="rounded-lg border border-[#A87C28]/40 bg-[#A87C28]/10 px-2 py-1 text-[11px] font-semibold text-[#A87C28] hover:bg-[#A87C28]/20"
+                  >
+                    Enable Background Alerts
+                  </button>
+                )}
+                {notifPermission === 'granted' && (
+                  <span className="text-[11px] font-medium text-emerald-700">
+                    Background Alerts On
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    unlockAudio();
+                    setWaiterOpen(true);
+                  }}
+                  className="text-[11px] font-semibold text-[#A87C28] hover:underline"
+                >
+                  + New Request
+                </button>
+              </div>
             </div>
             <div className="grid gap-2 sm:grid-cols-2">
               {openServiceRequests.map((req) => (
@@ -574,6 +722,9 @@ export function CustomerMenuPage() {
                 </div>
               ))}
             </div>
+            <p className={`text-[11px] leading-relaxed ${mutedText}`}>
+              Your active table session stays saved in this browser until completed. Keep the tab open or minimized with notifications allowed for instant alerts—tapping any alert returns to this table.
+            </p>
           </div>
         )}
 
@@ -1206,6 +1357,20 @@ export function CustomerMenuPage() {
               );
             })}
           </div>
+          {notifPermission === 'default' && (
+            <button
+              type="button"
+              onClick={() => void handleEnableBackgroundAlerts()}
+              className="w-full rounded-xl border border-[#A87C28]/40 bg-[#FAF7F0] px-3 py-2 text-xs font-semibold text-[#8E671F] hover:bg-[#F3ECE0]"
+            >
+              Enable Browser Notifications for Minimized / Background Alerts
+            </button>
+          )}
+          {notifPermission === 'denied' && (
+            <p className="text-[11px] text-amber-800">
+              Browser notifications are blocked in site settings. Sound alerts still play while this tab is open or minimized.
+            </p>
+          )}
         </div>
       </Modal>
 
