@@ -67,6 +67,9 @@ export function CustomerMenuPage() {
   const [restaurant, setRestaurant] = useState<Restaurant | null>(null);
   const [table, setTable] = useState<TableTokenLookup | null>(null);
   const [customerUid, setCustomerUid] = useState<string>('');
+  const [isFirebaseSignedIn, setIsFirebaseSignedIn] = useState<boolean>(false);
+  const [guestOrderIds, setGuestOrderIds] = useState<string[]>([]);
+  const [guestRequestIds, setGuestRequestIds] = useState<string[]>([]);
   const [categories, setCategories] = useState<MenuCategory[]>([]);
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -132,6 +135,18 @@ export function CustomerMenuPage() {
 
         if (!active) return;
         setCustomerUid(guest.uid);
+        setIsFirebaseSignedIn(guest.isFirebaseSignedIn);
+        if (!guest.isFirebaseSignedIn) {
+          try {
+            const storedOrders = localStorage.getItem(`restoflow_guest_orders_${rest.id}_${tbl.tableId}`);
+            const storedReqs = localStorage.getItem(`restoflow_guest_reqs_${rest.id}_${tbl.tableId}`);
+            setGuestOrderIds(storedOrders ? (JSON.parse(storedOrders) as string[]) : []);
+            setGuestRequestIds(storedReqs ? (JSON.parse(storedReqs) as string[]) : []);
+          } catch {
+            setGuestOrderIds([]);
+            setGuestRequestIds([]);
+          }
+        }
         setRestaurant(rest);
         setTable(tbl);
         setCategories(cats.filter((c) => c.isActive));
@@ -154,6 +169,8 @@ export function CustomerMenuPage() {
   const { orders } = useRealtimeOrders({
     restaurantId: restaurant?.id,
     customerUid,
+    isFirebaseSignedIn,
+    guestOrderIds,
     enabled: Boolean(restaurant?.id && customerUid),
     maxLimit: 25,
   });
@@ -161,6 +178,8 @@ export function CustomerMenuPage() {
   const { requests: serviceRequests } = useRealtimeServiceRequests({
     restaurantId: restaurant?.id,
     customerUid,
+    isFirebaseSignedIn,
+    guestRequestIds,
     enabled: Boolean(restaurant?.id && customerUid),
     maxLimit: 15,
   });
@@ -237,6 +256,17 @@ export function CustomerMenuPage() {
         customerPhone,
         notes: orderNote,
       });
+      if (!isFirebaseSignedIn) {
+        setGuestOrderIds((prev) => {
+          const next = [placed.id, ...prev.filter((id) => id !== placed.id)].slice(0, 25);
+          try {
+            localStorage.setItem(`restoflow_guest_orders_${restaurant.id}_${table.tableId}`, JSON.stringify(next));
+          } catch {
+            // ignore storage errors
+          }
+          return next;
+        });
+      }
       clearCart();
       setCartOpen(false);
       setActiveTab('orders');
@@ -256,7 +286,7 @@ export function CustomerMenuPage() {
     if (!restaurant || !table || !customerUid || sendingWaiter) return;
     setSendingWaiter(true);
     try {
-      await createServiceRequest({
+      const created = await createServiceRequest({
         restaurantId: restaurant.id,
         table,
         tableToken: token,
@@ -264,6 +294,17 @@ export function CustomerMenuPage() {
         type,
         message: waiterMessage,
       });
+      if (!isFirebaseSignedIn) {
+        setGuestRequestIds((prev) => {
+          const next = [created.id, ...prev.filter((id) => id !== created.id)].slice(0, 15);
+          try {
+            localStorage.setItem(`restoflow_guest_reqs_${restaurant.id}_${table.tableId}`, JSON.stringify(next));
+          } catch {
+            // ignore storage errors
+          }
+          return next;
+        });
+      }
       setWaiterMessage('');
       setWaiterOpen(false);
       showToast('Request sent to staff', 'success', `A team member is notified for Table ${table.tableNumber}.`);

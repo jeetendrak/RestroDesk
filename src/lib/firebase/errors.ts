@@ -54,8 +54,8 @@ export function handleFirestoreError(
 
 export function formatReadableFirebaseError(error: unknown): string {
   const raw = error instanceof Error ? error.message : String(error);
-  if (raw.includes('auth/operation-not-allowed')) {
-    return 'This sign-in provider is not yet enabled in Firebase Console (Authentication -> Sign-in method). Enable Email/Password & Anonymous Auth in project hotel-booking-cc0ff.';
+  if (raw.includes('auth/operation-not-allowed') || raw.includes('auth/admin-restricted-operation')) {
+    return 'This sign-in provider is not yet enabled in Firebase Console (Authentication -> Sign-in method) for project hotel-booking-cc0ff.';
   }
   if (raw.includes('auth/email-already-in-use')) {
     return 'An account with this email address already exists.';

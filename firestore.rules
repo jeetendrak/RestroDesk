@@ -246,7 +246,7 @@ service cloud.firestore {
     }
 
     match /restaurantSlugs/{slug} {
-      allow get: if isSignedIn() && isValidSlug(slug);
+      allow get: if isValidSlug(slug);
       allow list: if false;
       allow create: if isNonAnonSignedIn()
         && isValidSlug(slug)
@@ -279,7 +279,7 @@ service cloud.firestore {
     }
 
     match /restaurants/{restaurantId} {
-      allow get: if isSignedIn() && isValidId(restaurantId);
+      allow get: if isValidId(restaurantId);
       allow list: if isNonAnonSignedIn()
         && (existing().ownerId == request.auth.uid || isPlatformAdmin());
       allow create: if isNonAnonSignedIn()
@@ -351,8 +351,8 @@ service cloud.firestore {
       }
 
       match /categories/{categoryId} {
-        allow get: if isSignedIn() && isValidId(categoryId);
-        allow list: if isSignedIn() && existing().restaurantId == restaurantId;
+        allow get: if isValidId(categoryId);
+        allow list: if existing().restaurantId == restaurantId;
         allow create: if isValidId(categoryId)
           && isValidCategory(incoming(), restaurantId, categoryId)
           && hasRole(restaurantId, ['owner', 'admin', 'manager']);
@@ -365,8 +365,8 @@ service cloud.firestore {
       }
 
       match /menuItems/{itemId} {
-        allow get: if isSignedIn() && isValidId(itemId);
-        allow list: if isSignedIn() && existing().restaurantId == restaurantId;
+        allow get: if isValidId(itemId);
+        allow list: if existing().restaurantId == restaurantId;
         allow create: if isValidId(itemId)
           && isValidMenuItem(incoming(), restaurantId, itemId)
           && hasRole(restaurantId, ['owner', 'admin', 'manager']);
@@ -399,7 +399,7 @@ service cloud.firestore {
       }
 
       match /tableTokens/{tokenId} {
-        allow get: if isSignedIn() && isValidId(tokenId);
+        allow get: if isValidId(tokenId);
         allow list: if false;
         allow create, update: if isValidId(tokenId)
           && isValidTableTokenDoc(incoming(), restaurantId, tokenId)
@@ -409,20 +409,25 @@ service cloud.firestore {
       }
 
       match /orders/{orderId} {
-        allow get: if isSignedIn() && isValidId(orderId)
-          && (isRestaurantMember(restaurantId) || existing().customerUid == request.auth.uid);
+        allow get: if isValidId(orderId)
+          && (
+            (isSignedIn() && (isRestaurantMember(restaurantId) || existing().customerUid == request.auth.uid))
+            || (!isSignedIn() && isValidTableToken(restaurantId, existing().tableId, existing().tableToken))
+          );
         allow list: if isSignedIn()
           && (isRestaurantMember(restaurantId) || existing().customerUid == request.auth.uid);
-        allow create: if isSignedIn()
-          && isValidId(orderId)
+        allow create: if isValidId(orderId)
           && isValidOrder(incoming(), restaurantId, orderId)
           && (
             hasRole(restaurantId, ['owner', 'admin', 'manager', 'waiter', 'cashier'])
             || (
-              incoming().customerUid == request.auth.uid
-              && incoming().status == 'new'
+              incoming().status == 'new'
               && incoming().paymentStatus == 'pending'
               && isValidTableToken(restaurantId, incoming().tableId, incoming().tableToken)
+              && (
+                (isSignedIn() && incoming().customerUid == request.auth.uid)
+                || (!isSignedIn() && incoming().customerUid.matches('^guest_[a-zA-Z0-9]+$') && incoming().customerUid.size() >= 18)
+              )
             )
           );
         allow update: if isValidId(orderId)
@@ -450,16 +455,21 @@ service cloud.firestore {
       }
 
       match /serviceRequests/{requestId} {
-        allow get: if isSignedIn() && isValidId(requestId)
-          && (isRestaurantMember(restaurantId) || existing().customerUid == request.auth.uid);
+        allow get: if isValidId(requestId)
+          && (
+            (isSignedIn() && (isRestaurantMember(restaurantId) || existing().customerUid == request.auth.uid))
+            || (!isSignedIn() && isValidTableToken(restaurantId, existing().tableId, existing().tableToken))
+          );
         allow list: if isSignedIn()
           && (isRestaurantMember(restaurantId) || existing().customerUid == request.auth.uid);
-        allow create: if isSignedIn()
-          && isValidId(requestId)
+        allow create: if isValidId(requestId)
           && isValidServiceRequest(incoming(), restaurantId, requestId)
-          && incoming().customerUid == request.auth.uid
           && incoming().status == 'pending'
-          && isValidTableToken(restaurantId, incoming().tableId, incoming().tableToken);
+          && isValidTableToken(restaurantId, incoming().tableId, incoming().tableToken)
+          && (
+            (isSignedIn() && incoming().customerUid == request.auth.uid)
+            || (!isSignedIn() && incoming().customerUid.matches('^guest_[a-zA-Z0-9]+$') && incoming().customerUid.size() >= 18)
+          );
         allow update: if isValidId(requestId)
           && isValidServiceRequest(incoming(), restaurantId, requestId)
           && incoming().createdAt == existing().createdAt
@@ -468,28 +478,30 @@ service cloud.firestore {
       }
 
       match /payments/{paymentId} {
-        allow get: if isSignedIn() && isValidId(paymentId)
+        allow get: if isValidId(paymentId)
           && (
-            hasRole(restaurantId, ['owner', 'admin', 'manager', 'cashier'])
-            || existing().customerUid == request.auth.uid
+            (isSignedIn() && (hasRole(restaurantId, ['owner', 'admin', 'manager', 'cashier']) || existing().customerUid == request.auth.uid))
+            || (!isSignedIn() && isValidTableToken(restaurantId, existing().tableId, existing().tableToken))
           );
         allow list: if isSignedIn()
           && (
             hasRole(restaurantId, ['owner', 'admin', 'manager', 'cashier'])
             || existing().customerUid == request.auth.uid
           );
-        allow create: if isSignedIn()
-          && isValidId(paymentId)
+        allow create: if isValidId(paymentId)
           && isValidPaymentRecord(incoming(), restaurantId, paymentId)
           && (
             hasRole(restaurantId, ['owner', 'admin', 'manager', 'cashier'])
             || (
-              incoming().customerUid == request.auth.uid
-              && incoming().status == 'unverified'
+              incoming().status == 'unverified'
               && incoming().method == 'upi'
               && incoming().upiReferenceId is string
               && incoming().upiReferenceId.size() >= 4
               && isValidTableToken(restaurantId, incoming().tableId, incoming().tableToken)
+              && (
+                (isSignedIn() && incoming().customerUid == request.auth.uid)
+                || (!isSignedIn() && incoming().customerUid.matches('^guest_[a-zA-Z0-9]+$') && incoming().customerUid.size() >= 18)
+              )
             )
           );
         allow update: if isValidId(paymentId)

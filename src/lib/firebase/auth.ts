@@ -48,12 +48,40 @@ export async function loginWithGoogle(): Promise<User> {
   return cred.user;
 }
 
-export async function ensureAnonymousCustomerSession(): Promise<User> {
-  if (auth.currentUser) {
-    return auth.currentUser;
+const GUEST_UID_STORAGE_KEY = 'restoflow_guest_session_uid';
+
+function getOrCreateLocalGuestUid(): string {
+  if (typeof window !== 'undefined') {
+    const existing = window.localStorage.getItem(GUEST_UID_STORAGE_KEY);
+    if (existing && /^guest_[a-zA-Z0-9]{16,40}$/.test(existing)) {
+      return existing;
+    }
+    const array = new Uint8Array(12);
+    crypto.getRandomValues(array);
+    const hex = Array.from(array, (b) => b.toString(16).padStart(2, '0')).join('');
+    const nextId = `guest_${hex}`;
+    window.localStorage.setItem(GUEST_UID_STORAGE_KEY, nextId);
+    return nextId;
   }
-  const cred = await signInAnonymously(auth);
-  return cred.user;
+  return `guest_${Date.now().toString(36)}0000000000`;
+}
+
+export interface CustomerSession {
+  uid: string;
+  isFirebaseSignedIn: boolean;
+}
+
+export async function ensureAnonymousCustomerSession(): Promise<CustomerSession> {
+  await auth.authStateReady();
+  if (auth.currentUser) {
+    return { uid: auth.currentUser.uid, isFirebaseSignedIn: true };
+  }
+  try {
+    const cred = await signInAnonymously(auth);
+    return { uid: cred.user.uid, isFirebaseSignedIn: true };
+  } catch {
+    return { uid: getOrCreateLocalGuestUid(), isFirebaseSignedIn: false };
+  }
 }
 
 export async function sendResetPassword(email: string): Promise<void> {

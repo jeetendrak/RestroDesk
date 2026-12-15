@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   collection,
+  doc,
   limit,
   onSnapshot,
   orderBy,
@@ -14,13 +15,24 @@ import type { ServiceRequest } from '../types';
 export function useRealtimeServiceRequests(params: {
   restaurantId: string | undefined;
   customerUid?: string;
+  isFirebaseSignedIn?: boolean;
+  guestRequestIds?: string[];
   enabled?: boolean;
   maxLimit?: number;
 }) {
   const [requests, setRequests] = useState<ServiceRequest[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const { restaurantId, customerUid, enabled = true, maxLimit = 100 } = params;
+  const {
+    restaurantId,
+    customerUid,
+    isFirebaseSignedIn = true,
+    guestRequestIds = [],
+    enabled = true,
+    maxLimit = 100,
+  } = params;
+
+  const guestIdsKey = guestRequestIds.join(',');
 
   useEffect(() => {
     if (!enabled || !restaurantId) {
@@ -29,8 +41,46 @@ export function useRealtimeServiceRequests(params: {
       return;
     }
 
-    setLoading(true);
     const path = `restaurants/${restaurantId}/serviceRequests`;
+
+    if (customerUid && !isFirebaseSignedIn) {
+      const ids = guestRequestIds.slice(0, 15);
+      if (ids.length === 0) {
+        setRequests([]);
+        setLoading(false);
+        return;
+      }
+
+      setLoading(true);
+      const map = new Map<string, ServiceRequest>();
+      const unsubs = ids.map((reqId) =>
+        onSnapshot(
+          doc(db, path, reqId),
+          (snap) => {
+            if (snap.exists()) {
+              map.set(reqId, snap.data() as ServiceRequest);
+            } else {
+              map.delete(reqId);
+            }
+            const sorted = Array.from(map.values()).sort((a, b) =>
+              b.createdAt.localeCompare(a.createdAt),
+            );
+            setRequests(sorted);
+            setLoading(false);
+          },
+          (error) => {
+            setLoading(false);
+            console.warn('Guest service request listener warning:', error);
+          },
+        ),
+      );
+
+      return () => {
+        unsubs.forEach((u) => u());
+      };
+    }
+
+    setLoading(true);
     const constraints = customerUid
       ? [
           where('customerUid', '==', customerUid),
@@ -58,7 +108,7 @@ export function useRealtimeServiceRequests(params: {
     );
 
     return unsubscribe;
-  }, [restaurantId, customerUid, enabled, maxLimit]);
+  }, [restaurantId, customerUid, isFirebaseSignedIn, guestIdsKey, enabled, maxLimit]);
 
   return { requests, loading };
 }

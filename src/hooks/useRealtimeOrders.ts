@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   collection,
+  doc,
   limit,
   onSnapshot,
   orderBy,
@@ -14,13 +15,24 @@ import type { Order } from '../types';
 export function useRealtimeOrders(params: {
   restaurantId: string | undefined;
   customerUid?: string;
+  isFirebaseSignedIn?: boolean;
+  guestOrderIds?: string[];
   enabled?: boolean;
   maxLimit?: number;
 }) {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const { restaurantId, customerUid, enabled = true, maxLimit = 100 } = params;
+  const {
+    restaurantId,
+    customerUid,
+    isFirebaseSignedIn = true,
+    guestOrderIds = [],
+    enabled = true,
+    maxLimit = 100,
+  } = params;
+
+  const guestIdsKey = guestOrderIds.join(',');
 
   useEffect(() => {
     if (!enabled || !restaurantId) {
@@ -29,8 +41,46 @@ export function useRealtimeOrders(params: {
       return;
     }
 
-    setLoading(true);
     const path = `restaurants/${restaurantId}/orders`;
+
+    if (customerUid && !isFirebaseSignedIn) {
+      const ids = guestOrderIds.slice(0, 25);
+      if (ids.length === 0) {
+        setOrders([]);
+        setLoading(false);
+        return;
+      }
+
+      setLoading(true);
+      const map = new Map<string, Order>();
+      const unsubs = ids.map((orderId) =>
+        onSnapshot(
+          doc(db, path, orderId),
+          (snap) => {
+            if (snap.exists()) {
+              map.set(orderId, snap.data() as Order);
+            } else {
+              map.delete(orderId);
+            }
+            const sorted = Array.from(map.values()).sort((a, b) =>
+              b.createdAt.localeCompare(a.createdAt),
+            );
+            setOrders(sorted);
+            setLoading(false);
+          },
+          (error) => {
+            setLoading(false);
+            console.warn('Guest order listener warning:', error);
+          },
+        ),
+      );
+
+      return () => {
+        unsubs.forEach((u) => u());
+      };
+    }
+
+    setLoading(true);
     const constraints = customerUid
       ? [
           where('customerUid', '==', customerUid),
@@ -58,7 +108,7 @@ export function useRealtimeOrders(params: {
     );
 
     return unsubscribe;
-  }, [restaurantId, customerUid, enabled, maxLimit]);
+  }, [restaurantId, customerUid, isFirebaseSignedIn, guestIdsKey, enabled, maxLimit]);
 
   return { orders, loading };
 }
