@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { auth } from '../lib/firebase/config';
+import { isPlatformAdminUser } from '../lib/firebase/auth';
 import { testConnection } from '../lib/firebase/connection';
 import { ensureUserProfile, getUserProfile, getUserRestaurants } from '../services/restaurantService';
 import type { Restaurant, UserProfile } from '../types';
@@ -9,6 +10,7 @@ interface AuthContextValue {
   user: User | null;
   profile: UserProfile | null;
   restaurants: Restaurant[];
+  isPlatformAdmin: boolean;
   authReady: boolean;
   loadingData: boolean;
   refreshAccount: () => Promise<void>;
@@ -42,7 +44,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         });
       }
       setProfile(userProfile);
-      const list = await getUserRestaurants(firebaseUser.uid, userProfile.restaurantIds || []);
+      const adminFlag = isPlatformAdminUser(firebaseUser);
+      const list = await getUserRestaurants(
+        firebaseUser.uid,
+        userProfile.restaurantIds || [],
+        adminFlag,
+      );
       setRestaurants(list);
     } catch (err) {
       console.error('Failed loading user profile:', err);
@@ -65,9 +72,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await loadAccountData(auth.currentUser);
   }, [loadAccountData]);
 
+  const isPlatformAdmin = isPlatformAdminUser(user);
+
   return (
     <AuthContext.Provider
-      value={{ user, profile, restaurants, authReady, loadingData, refreshAccount }}
+      value={{ user, profile, restaurants, isPlatformAdmin, authReady, loadingData, refreshAccount }}
     >
       {children}
     </AuthContext.Provider>

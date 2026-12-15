@@ -42,7 +42,7 @@ export function DashboardLayout({
   actions?: React.ReactNode;
   children: React.ReactNode;
 }) {
-  const { user, restaurants } = useAuth();
+  const { user, restaurants, isPlatformAdmin } = useAuth();
   const { activeRestaurant, role, permissions, selectRestaurant } = useRestaurant();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const navigate = useNavigate();
@@ -185,9 +185,12 @@ export function DashboardLayout({
             <Plus className="h-4 w-4" />
           </Link>
         </div>
-        {role && (
+        {(isPlatformAdmin || role) && (
           <p className="mt-2 text-[11px] text-[#A3B1A9] capitalize">
-            Signed in as <span className="font-semibold text-[#D4AF5A]">{role}</span>
+            Signed in as{' '}
+            <span className="font-semibold text-[#D4AF5A]">
+              {isPlatformAdmin ? 'Platform Admin' : role}
+            </span>
           </p>
         )}
       </div>

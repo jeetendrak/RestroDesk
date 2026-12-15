@@ -14,6 +14,15 @@ import { auth } from './config';
 
 const googleProvider = new GoogleAuthProvider();
 
+export const PLATFORM_ADMIN_EMAIL = 'jeetendrakulkarni1@gmail.com';
+
+export function isPlatformAdminUser(
+  user: Pick<User, 'email' | 'emailVerified' | 'isAnonymous'> | null | undefined,
+): boolean {
+  if (!user || user.isAnonymous || !user.email) return false;
+  return user.email.trim().toLowerCase() === PLATFORM_ADMIN_EMAIL && user.emailVerified === true;
+}
+
 export async function registerWithEmail(
   email: string,
   password: string,

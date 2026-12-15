@@ -172,20 +172,32 @@ export async function getRestaurantBySlug(slug: string): Promise<Restaurant | nu
 export async function getUserRestaurants(
   uid: string,
   restaurantIds: string[],
+  isPlatformAdmin = false,
 ): Promise<Restaurant[]> {
-  const results: Restaurant[] = [];
+  const resultsById = new Map<string, Restaurant>();
   const uniqueIds = Array.from(new Set(restaurantIds));
 
   for (const rid of uniqueIds) {
     try {
       const r = await getRestaurantById(rid);
-      if (r) results.push(r);
+      if (r) resultsById.set(r.id, r);
     } catch {
       // Skip inaccessible restaurant references
     }
   }
 
-  if (results.length === 0) {
+  if (isPlatformAdmin) {
+    try {
+      const q = query(collection(db, 'restaurants'), limit(50));
+      const snap = await getDocs(q);
+      snap.forEach((d) => {
+        const rest = d.data() as Restaurant;
+        resultsById.set(rest.id, rest);
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.LIST, 'restaurants');
+    }
+  } else if (resultsById.size === 0) {
     try {
       const q = query(
         collection(db, 'restaurants'),
@@ -193,13 +205,16 @@ export async function getUserRestaurants(
         limit(20),
       );
       const snap = await getDocs(q);
-      snap.forEach((d) => results.push(d.data() as Restaurant));
+      snap.forEach((d) => {
+        const rest = d.data() as Restaurant;
+        resultsById.set(rest.id, rest);
+      });
     } catch (error) {
       handleFirestoreError(error, OperationType.LIST, 'restaurants');
     }
   }
 
-  return results;
+  return Array.from(resultsById.values());
 }
 
 export async function updateRestaurantSettings(

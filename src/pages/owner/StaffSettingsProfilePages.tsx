@@ -557,7 +557,7 @@ export function SettingsPage() {
 }
 
 export function ProfilePage() {
-  const { user } = useAuth();
+  const { user, isPlatformAdmin } = useAuth();
   const { activeRestaurant, role } = useRestaurant();
   const { showToast } = useToast();
   const [sending, setSending] = useState(false);
@@ -610,7 +610,9 @@ export function ProfilePage() {
             </div>
             <div className="flex justify-between">
               <span className="text-stone-500">Assigned Role</span>
-              <span className="font-semibold capitalize text-[#8E671F]">{role || '—'}</span>
+              <span className="font-semibold capitalize text-[#8E671F]">
+                {isPlatformAdmin ? 'Platform Admin' : role || '—'}
+              </span>
             </div>
             <div className="flex justify-between">
               <span className="text-stone-500">Email Verified</span>

@@ -127,7 +127,7 @@ interface RestaurantContextValue {
 const RestaurantContext = createContext<RestaurantContextValue | undefined>(undefined);
 
 export function RestaurantProvider({ children }: { children: React.ReactNode }) {
-  const { user, profile, restaurants } = useAuth();
+  const { user, profile, restaurants, isPlatformAdmin } = useAuth();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [membership, setMembership] = useState<RestaurantMember | null>(null);
   const [loadingMembership, setLoadingMembership] = useState(false);
@@ -156,7 +156,16 @@ export function RestaurantProvider({ children }: { children: React.ReactNode }) 
       try {
         const m = await getMemberRole(activeRestaurant.id, user.uid);
         if (!cancelled) {
-          if (m) {
+          if (isPlatformAdmin) {
+            setMembership({
+              uid: user.uid,
+              email: user.email || '',
+              name: m?.name || user.displayName || 'Admin',
+              role: 'admin',
+              isActive: true,
+              createdAt: m?.createdAt || activeRestaurant.createdAt,
+            });
+          } else if (m) {
             setMembership(m);
           } else if (activeRestaurant.ownerId === user.uid) {
             setMembership({
@@ -172,7 +181,20 @@ export function RestaurantProvider({ children }: { children: React.ReactNode }) 
           }
         }
       } catch {
-        if (!cancelled) setMembership(null);
+        if (!cancelled) {
+          if (isPlatformAdmin) {
+            setMembership({
+              uid: user.uid,
+              email: user.email || '',
+              name: user.displayName || 'Admin',
+              role: 'admin',
+              isActive: true,
+              createdAt: activeRestaurant.createdAt,
+            });
+          } else {
+            setMembership(null);
+          }
+        }
       } finally {
         if (!cancelled) setLoadingMembership(false);
       }
@@ -181,7 +203,7 @@ export function RestaurantProvider({ children }: { children: React.ReactNode }) 
     return () => {
       cancelled = true;
     };
-  }, [activeRestaurant, user]);
+  }, [activeRestaurant, user, isPlatformAdmin]);
 
   const selectRestaurant = useCallback(
     async (restaurantId: string) => {
