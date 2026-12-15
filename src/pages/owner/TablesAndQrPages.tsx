@@ -404,7 +404,13 @@ export function QrCodesPage() {
 
                 <QrCodeDisplay
                   value={url}
-                  title={`${activeRestaurant?.name} · ${t.name}`}
+                  restaurantName={activeRestaurant?.name}
+                  tableLabel={
+                    t.name.toLowerCase().includes(t.tableNumber.toLowerCase())
+                      ? t.name
+                      : `${t.name} (Table ${t.tableNumber})`
+                  }
+                  locationLabel={t.location}
                   subtitle="Scan to view menu, order & pay via UPI"
                   logoUrl={activeRestaurant?.logoUrl}
                   size={190}
