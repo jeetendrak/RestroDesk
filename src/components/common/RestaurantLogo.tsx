@@ -3,10 +3,10 @@ import { useEffect, useState } from 'react';
 type LogoSize = 'sm' | 'md' | 'lg' | 'xl';
 
 const SIZE_CLASSES: Record<LogoSize, string> = {
-  sm: 'h-9 w-9 text-xs rounded-xl',
-  md: 'h-10 w-10 text-sm rounded-xl',
-  lg: 'h-12 w-12 text-base rounded-xl',
-  xl: 'h-16 w-16 text-lg rounded-2xl',
+  sm: 'h-11 w-11 text-xs rounded-xl',
+  md: 'h-12 w-12 sm:h-14 sm:w-14 text-base rounded-xl',
+  lg: 'h-16 w-16 text-lg rounded-2xl',
+  xl: 'h-20 w-20 text-xl rounded-2xl',
 };
 
 export function RestaurantLogo({
@@ -36,7 +36,7 @@ export function RestaurantLogo({
     return (
       <div
         aria-label={name || 'Restaurant logo'}
-        className={`flex aspect-square shrink-0 items-center justify-center bg-[#131D18] font-display font-semibold text-[#D4AF5A] border border-[#D4AF5A]/30 ${sizeClass} ${className}`}
+        className={`flex aspect-square shrink-0 items-center justify-center bg-[#131D18] font-display font-semibold text-[#D4AF5A] border border-[#D4AF5A]/40 ${sizeClass} ${className}`}
       >
         {initials}
       </div>
@@ -45,10 +45,10 @@ export function RestaurantLogo({
 
   return (
     <div
-      className={`aspect-square shrink-0 overflow-hidden border p-0.5 flex items-center justify-center ${
+      className={`aspect-square shrink-0 overflow-hidden border flex items-center justify-center ${
         theme === 'dark'
           ? 'border-white/15 bg-[#1B1611]'
-          : 'border-[#D4AF5A]/35 bg-white'
+          : 'border-[#D4AF5A]/45 bg-white shadow-2xs'
       } ${sizeClass} ${className}`}
     >
       <img
@@ -56,7 +56,7 @@ export function RestaurantLogo({
         alt={name ? `${name} logo` : 'Restaurant logo'}
         referrerPolicy="no-referrer"
         onError={() => setFailed(true)}
-        className="h-full w-full object-contain rounded-lg"
+        className="h-full w-full object-contain"
       />
     </div>
   );

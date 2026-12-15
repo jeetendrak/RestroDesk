@@ -134,21 +134,21 @@ async function generateBrandedQrCardDataUrl(params: {
     .filter(Boolean)
     .join(' · ');
 
-  // 1. Designated 1:1 square logo container (104 x 104 px)
-  const logoSize = 104;
+  // 1. Designated 1:1 square logo container (132 x 132 px)
+  const logoSize = 132;
   const logoX = centerX - logoSize / 2;
-  const logoY = 82;
+  const logoY = 72;
   const loadedLogo = params.logoUrl ? await loadCorsSafeImage(params.logoUrl) : null;
 
   if (loadedLogo) {
-    traceRoundedRect(ctx, logoX, logoY, logoSize, logoSize, 22);
+    traceRoundedRect(ctx, logoX, logoY, logoSize, logoSize, 26);
     ctx.fillStyle = '#FFFFFF';
     ctx.fill();
     ctx.lineWidth = 2;
     ctx.strokeStyle = '#D4AF5A';
     ctx.stroke();
 
-    const innerPad = 8;
+    const innerPad = 4;
     const avail = logoSize - innerPad * 2;
     const natW = loadedLogo.naturalWidth || avail;
     const natH = loadedLogo.naturalHeight || avail;
@@ -159,12 +159,12 @@ async function generateBrandedQrCardDataUrl(params: {
     const drawY = logoY + (logoSize - drawH) / 2;
 
     ctx.save();
-    traceRoundedRect(ctx, logoX + 4, logoY + 4, logoSize - 8, logoSize - 8, 16);
+    traceRoundedRect(ctx, logoX + 3, logoY + 3, logoSize - 6, logoSize - 6, 22);
     ctx.clip();
     ctx.drawImage(loadedLogo, drawX, drawY, drawW, drawH);
     ctx.restore();
   } else {
-    traceRoundedRect(ctx, logoX, logoY, logoSize, logoSize, 22);
+    traceRoundedRect(ctx, logoX, logoY, logoSize, logoSize, 26);
     ctx.fillStyle = '#131D18';
     ctx.fill();
     ctx.lineWidth = 2;
@@ -173,7 +173,7 @@ async function generateBrandedQrCardDataUrl(params: {
 
     const initials = displayRestaurantName.slice(0, 2).toUpperCase();
     ctx.fillStyle = '#D4AF5A';
-    ctx.font = 'bold 38px Georgia, serif';
+    ctx.font = 'bold 46px Georgia, serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(initials, centerX, logoY + logoSize / 2 + 2);
@@ -229,7 +229,7 @@ async function generateBrandedQrCardDataUrl(params: {
 
   const qrBoxSize = qrRenderSize + 32;
   const qrBoxX = centerX - qrBoxSize / 2;
-  const qrBoxY = Math.max(cursorY, 320);
+  const qrBoxY = Math.max(cursorY, 340);
 
   traceRoundedRect(ctx, qrBoxX, qrBoxY, qrBoxSize, qrBoxSize, 24);
   ctx.fillStyle = '#FFFFFF';
@@ -375,9 +375,9 @@ export function QrCodeDisplay({
           <style>
             body { font-family: Georgia, serif; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; background: #FAF7F0; }
             .card { border: 2px solid #131D18; outline: 1px solid #D4AF5A; outline-offset: -10px; border-radius: 20px; padding: 36px 32px; text-align: center; max-width: 340px; background: #fff; }
-            .logo-wrap { width: 64px; height: 64px; margin: 0 auto 14px; border: 1.5px solid #D4AF5A; border-radius: 14px; padding: 4px; display: flex; align-items: center; justify-content: center; background: #fff; overflow: hidden; }
-            .logo-img { width: 100%; height: 100%; object-fit: contain; display: block; border-radius: 10px; }
-            .logo-fallback { width: 64px; height: 64px; margin: 0 auto 14px; border: 1.5px solid #D4AF5A; border-radius: 14px; display: flex; align-items: center; justify-content: center; background: #131D18; color: #D4AF5A; font-size: 22px; font-weight: 700; }
+            .logo-wrap { width: 84px; height: 84px; margin: 0 auto 14px; border: 1.5px solid #D4AF5A; border-radius: 16px; padding: 2px; display: flex; align-items: center; justify-content: center; background: #fff; overflow: hidden; }
+            .logo-img { width: 100%; height: 100%; object-fit: contain; display: block; border-radius: 12px; }
+            .logo-fallback { width: 84px; height: 84px; margin: 0 auto 14px; border: 1.5px solid #D4AF5A; border-radius: 16px; display: flex; align-items: center; justify-content: center; background: #131D18; color: #D4AF5A; font-size: 28px; font-weight: 700; }
             h1 { margin: 0 0 10px; font-size: 24px; color: #1C1610; line-height: 1.2; }
             .table-pill { display: inline-block; margin-bottom: 16px; padding: 6px 16px; border-radius: 999px; background: #131D18; border: 1px solid #D4AF5A; color: #F7E7BE; font-family: sans-serif; font-size: 13px; font-weight: 700; letter-spacing: 0.03em; }
             .qr-box { display: inline-block; padding: 10px; border: 1px solid #E6DEC8; border-radius: 14px; background: #fff; }
