@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ExternalLink, Pencil, Plus, QrCode, RefreshCw, Table2, Trash2 } from 'lucide-react';
 import { DashboardLayout } from '../../components/layout/DashboardLayout';
 import { QrCodeDisplay } from '../../components/common/QrCodeDisplay';
+import { RestaurantLogo } from '../../components/common/RestaurantLogo';
 import {
   Button,
   Card,
@@ -378,15 +379,22 @@ export function QrCodesPage() {
               : '';
             return (
               <Card key={t.id} className="p-6 flex flex-col items-center text-center">
-                <div className="w-full flex items-center justify-between mb-4">
-                  <div className="text-left">
-                    <h3 className="font-display text-base font-semibold text-stone-900">
-                      {t.name}
-                    </h3>
-                    <p className="text-xs text-stone-500">{t.location || 'Dining'}</p>
+                <div className="w-full flex items-center justify-between gap-2 mb-4">
+                  <div className="flex items-center gap-2.5 min-w-0 text-left">
+                    <RestaurantLogo
+                      logoUrl={activeRestaurant?.logoUrl}
+                      name={activeRestaurant?.name}
+                      size="sm"
+                    />
+                    <div className="min-w-0">
+                      <h3 className="truncate font-display text-base font-semibold text-stone-900">
+                        {t.name}
+                      </h3>
+                      <p className="truncate text-xs text-stone-500">{t.location || 'Dining'}</p>
+                    </div>
                   </div>
                   <span
-                    className={`text-xs font-semibold ${
+                    className={`shrink-0 text-xs font-semibold ${
                       t.isActive ? 'text-emerald-700' : 'text-red-600'
                     }`}
                   >
@@ -398,6 +406,7 @@ export function QrCodesPage() {
                   value={url}
                   title={`${activeRestaurant?.name} · ${t.name}`}
                   subtitle="Scan to view menu, order & pay via UPI"
+                  logoUrl={activeRestaurant?.logoUrl}
                   size={190}
                   showActions
                   downloadFilename={`${activeRestaurant?.slug || 'table'}-${t.tableCode}.png`}

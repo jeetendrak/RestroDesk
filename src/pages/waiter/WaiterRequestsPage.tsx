@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { Bell, CheckCircle2, Clock, Utensils, Volume2, VolumeX } from 'lucide-react';
 import { DashboardLayout } from '../../components/layout/DashboardLayout';
+import { RestaurantLogo } from '../../components/common/RestaurantLogo';
 import { Button, Card, EmptyState, SkeletonRows, StatusText } from '../../components/common/UiPrimitives';
 import { useAuth } from '../../contexts/AuthContext';
 import { useRestaurant } from '../../contexts/RestaurantContext';
@@ -248,11 +249,18 @@ export function WaiterRequestsPage({ standalone = false }: { standalone?: boolea
       <div className="min-h-screen bg-[#F8F8F6] p-5 sm:p-7">
         <div className="mx-auto max-w-6xl">
           <div className="mb-5 flex items-center justify-between">
-            <div>
-              <p className="text-xs font-medium text-stone-500">{activeRestaurant?.name}</p>
-              <h1 className="font-display text-2xl font-semibold text-stone-900">
-                Waiter Service Console
-              </h1>
+            <div className="flex items-center gap-3">
+              <RestaurantLogo
+                logoUrl={activeRestaurant?.logoUrl}
+                name={activeRestaurant?.name}
+                size="md"
+              />
+              <div>
+                <p className="text-xs font-medium text-stone-500">{activeRestaurant?.name}</p>
+                <h1 className="font-display text-2xl font-semibold text-stone-900">
+                  Waiter Service Console
+                </h1>
+              </div>
             </div>
             <div className="flex items-center gap-2">
               <Button type="button" variant={soundEnabled ? 'gold' : 'outline'} size="sm" onClick={toggleSound}>

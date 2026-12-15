@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { QrCodeDisplay } from '../../components/common/QrCodeDisplay';
+import { RestaurantLogo } from '../../components/common/RestaurantLogo';
 import { Button, DishImage, Modal, StatusText } from '../../components/common/UiPrimitives';
 import { useCart } from '../../contexts/CartContext';
 import { useToast } from '../../contexts/ToastContext';
@@ -449,17 +450,12 @@ export function CustomerMenuPage() {
       >
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3">
           <div className="flex items-center gap-3 min-w-0">
-            {restaurant.logoUrl ? (
-              <img
-                src={restaurant.logoUrl}
-                alt={restaurant.name}
-                className="h-9 w-9 rounded-xl object-cover shrink-0 border border-[#D4AF5A]/30"
-              />
-            ) : (
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#131D18] font-display text-sm font-semibold text-[#D4AF5A]">
-                {restaurant.name.slice(0, 2).toUpperCase()}
-              </div>
-            )}
+            <RestaurantLogo
+              logoUrl={restaurant.logoUrl}
+              name={restaurant.name}
+              size="md"
+              theme={isDarkTheme ? 'dark' : 'light'}
+            />
             <div className="min-w-0">
               <h1 className="truncate font-display text-base font-semibold">
                 {restaurant.name}

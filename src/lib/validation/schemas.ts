@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isValidLogoSource, LOGO_MAX_STORAGE_CHARS } from '../utils/logoImage';
 
 export function slugify(input: string): string {
   return input
@@ -35,7 +36,10 @@ export const loginSchema = z.object({
 
 export const onboardingSchema = z.object({
   name: z.string().min(2, 'Restaurant name is required').max(120),
-  logoUrl: z.string().max(500),
+  logoUrl: z
+    .string()
+    .max(LOGO_MAX_STORAGE_CHARS, 'Logo data is too large. Please upload a smaller image or URL.')
+    .refine(isValidLogoSource, 'Enter a valid http(s) image URL or upload an image file'),
   description: z.string().max(500),
   address: z.string().min(3, 'Address is required').max(300),
   phone: z.string().min(5, 'Contact number is required').max(40),

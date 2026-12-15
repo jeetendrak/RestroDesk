@@ -1,12 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { Download, Printer } from 'lucide-react';
+import { isValidLogoSource } from '../../lib/utils/logoImage';
 import { Button } from './UiPrimitives';
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 export function QrCodeDisplay({
   value,
   title,
   subtitle,
+  logoUrl,
   size = 220,
   showActions = false,
   downloadFilename = 'table-qr.png',
@@ -14,6 +25,7 @@ export function QrCodeDisplay({
   value: string;
   title?: string;
   subtitle?: string;
+  logoUrl?: string;
   size?: number;
   showActions?: boolean;
   downloadFilename?: string;
@@ -68,25 +80,35 @@ export function QrCodeDisplay({
       window.print();
       return;
     }
+    const safeTitle = escapeHtml(title || 'Scan to Order');
+    const safeSubtitle = escapeHtml(subtitle || 'Open menu, call waiter & pay from your phone');
+    const safeLogo = logoUrl && isValidLogoSource(logoUrl) ? logoUrl.trim() : '';
+    const logoMarkup = safeLogo
+      ? `<div class="logo-wrap"><img src="${escapeHtml(safeLogo)}" alt="Restaurant logo" class="logo-img" /></div>`
+      : '';
+
     printWin.document.write(`
       <!doctype html>
       <html>
         <head>
-          <title>${title || 'Table QR Code'}</title>
+          <title>${safeTitle}</title>
           <style>
             body { font-family: Georgia, serif; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; background: #fff; }
             .card { border: 2px solid #1C1610; border-radius: 16px; padding: 36px; text-align: center; max-width: 320px; }
+            .logo-wrap { width: 48px; height: 48px; margin: 0 auto 12px; border: 1px solid #D4AF5A; border-radius: 12px; padding: 3px; display: flex; align-items: center; justify-content: center; background: #fff; overflow: hidden; }
+            .logo-img { width: 100%; height: 100%; object-fit: contain; display: block; border-radius: 8px; }
             h1 { margin: 0 0 6px; font-size: 24px; color: #1C1610; }
             p { margin: 0 0 18px; font-family: sans-serif; font-size: 13px; color: #666; }
-            img { width: 220px; height: 220px; }
+            .qr-img { width: 220px; height: 220px; }
             .foot { margin-top: 16px; font-family: sans-serif; font-size: 11px; color: #8E671F; letter-spacing: 0.08em; text-transform: uppercase; }
           </style>
         </head>
         <body>
           <div class="card">
-            <h1>${title || 'Scan to Order'}</h1>
-            <p>${subtitle || 'Open menu, call waiter & pay from your phone'}</p>
-            <img src="${dataUrl}" alt="Table QR Code" />
+            ${logoMarkup}
+            <h1>${safeTitle}</h1>
+            <p>${safeSubtitle}</p>
+            <img src="${dataUrl}" alt="Table QR Code" class="qr-img" />
             <div class="foot">Powered by RestroDesk</div>
           </div>
           <script>window.onload = function() { window.print(); }</script>

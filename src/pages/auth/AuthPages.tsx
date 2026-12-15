@@ -4,6 +4,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ArrowRight, CheckCircle2, KeyRound, Mail, Store } from 'lucide-react';
 import { Logo } from '../../components/common/Logo';
+import { RestaurantLogoField } from '../../components/common/RestaurantLogoField';
 import { Button, Input, Select } from '../../components/common/UiPrimitives';
 import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../contexts/ToastContext';
@@ -387,6 +388,7 @@ export function OnboardingWizardPage() {
     handleSubmit,
     trigger,
     watch,
+    setValue,
     formState: { errors },
   } = useForm<OnboardingForm>({
     resolver: zodResolver(onboardingSchema),
@@ -415,6 +417,8 @@ export function OnboardingWizardPage() {
 
   const gstEnabled = watch('gstEnabled');
   const serviceChargeEnabled = watch('serviceChargeEnabled');
+  const logoUrlValue = watch('logoUrl');
+  const restaurantNameValue = watch('name');
 
   const goNext = async (fields: (keyof OnboardingForm)[], nextStep: 2 | 3) => {
     const valid = await trigger(fields);
@@ -528,11 +532,13 @@ export function OnboardingWizardPage() {
                     {...register('cuisineType')}
                   />
                 </div>
-                <Input
-                  label="Logo URL (optional)"
-                  placeholder="https://example.com/logo.png"
+                <RestaurantLogoField
+                  value={logoUrlValue || ''}
+                  restaurantName={restaurantNameValue}
+                  onChange={(nextUrl) =>
+                    setValue('logoUrl', nextUrl, { shouldDirty: true, shouldValidate: true })
+                  }
                   error={errors.logoUrl?.message}
-                  {...register('logoUrl')}
                 />
                 <Input
                   label="Short description"
@@ -571,7 +577,7 @@ export function OnboardingWizardPage() {
                   <Button
                     type="button"
                     onClick={() =>
-                      goNext(['name', 'cuisineType', 'address', 'phone', 'email', 'openingHours'], 2)
+                      goNext(['name', 'cuisineType', 'logoUrl', 'address', 'phone', 'email', 'openingHours'], 2)
                     }
                   >
                     Continue

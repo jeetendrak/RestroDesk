@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Copy, Plus, ShieldCheck, Trash2, UserPlus } from 'lucide-react';
 import { DashboardLayout } from '../../components/layout/DashboardLayout';
+import { RestaurantLogoField } from '../../components/common/RestaurantLogoField';
 import {
   Button,
   Card,
@@ -15,6 +16,7 @@ import { useRestaurant } from '../../contexts/RestaurantContext';
 import { useToast } from '../../contexts/ToastContext';
 import { resendVerificationEmail, sendResetPassword } from '../../lib/firebase/auth';
 import { formatReadableFirebaseError } from '../../lib/firebase/errors';
+import { isValidLogoSource } from '../../lib/utils/logoImage';
 import { updateRestaurantSettings } from '../../services/restaurantService';
 import {
   createStaffInvite,
@@ -363,10 +365,20 @@ export function SettingsPage() {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeRestaurant) return;
+    const trimmedLogo = form.logoUrl.trim();
+    if (!isValidLogoSource(trimmedLogo)) {
+      showToast(
+        'Invalid logo image or URL',
+        'error',
+        'Enter a valid http(s) image URL or upload a logo image.',
+      );
+      return;
+    }
     setSaving(true);
     try {
       await updateRestaurantSettings(activeRestaurant.id, {
         ...form,
+        logoUrl: trimmedLogo,
         gstRate: form.gstEnabled ? Number(form.gstRate) : 0,
         serviceChargeRate: form.serviceChargeEnabled ? Number(form.serviceChargeRate) : 0,
       });
@@ -399,10 +411,11 @@ export function SettingsPage() {
               onChange={(e) => setForm({ ...form, cuisineType: e.target.value })}
             />
           </div>
-          <Input
-            label="Logo Image URL"
+          <RestaurantLogoField
             value={form.logoUrl}
-            onChange={(e) => setForm({ ...form, logoUrl: e.target.value })}
+            restaurantName={form.name || activeRestaurant?.name}
+            onChange={(nextUrl) => setForm((prev) => ({ ...prev, logoUrl: nextUrl }))}
+            onUploadMessage={(type, message) => showToast(message, type)}
           />
           <Input
             label="Address"

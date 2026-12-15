@@ -24,6 +24,7 @@ import {
   X,
 } from 'lucide-react';
 import { Logo } from '../common/Logo';
+import { RestaurantLogo } from '../common/RestaurantLogo';
 import { useAuth } from '../../contexts/AuthContext';
 import { useRestaurant } from '../../contexts/RestaurantContext';
 import { useToast } from '../../contexts/ToastContext';
@@ -287,13 +288,22 @@ export function DashboardLayout({
             >
               <Menu className="h-4 w-4" />
             </button>
-            <div className="min-w-0">
-              <p className="text-[11px] font-medium text-stone-400 truncate">
-                {activeRestaurant?.name || 'RestroDesk'} / {title}
-              </p>
-              <h1 className="font-display text-lg font-semibold text-stone-900 truncate">
-                {title}
-              </h1>
+            <div className="flex items-center gap-3 min-w-0">
+              {activeRestaurant && (
+                <RestaurantLogo
+                  logoUrl={activeRestaurant.logoUrl}
+                  name={activeRestaurant.name}
+                  size="md"
+                />
+              )}
+              <div className="min-w-0">
+                <p className="text-[11px] font-medium text-stone-400 truncate">
+                  {activeRestaurant?.name || 'RestroDesk'} / {title}
+                </p>
+                <h1 className="font-display text-lg font-semibold text-stone-900 truncate">
+                  {title}
+                </h1>
+              </div>
             </div>
           </div>
 

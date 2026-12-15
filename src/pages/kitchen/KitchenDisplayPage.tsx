@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChefHat, Clock, Maximize2, Minimize2, Volume2, VolumeX } from 'lucide-react';
 import { DashboardLayout } from '../../components/layout/DashboardLayout';
+import { RestaurantLogo } from '../../components/common/RestaurantLogo';
 import { Button, Card, EmptyState, SkeletonRows } from '../../components/common/UiPrimitives';
 import { useRestaurant } from '../../contexts/RestaurantContext';
 import { useToast } from '../../contexts/ToastContext';
@@ -275,11 +276,18 @@ export function KitchenDisplayPage({ standalone = false }: { standalone?: boolea
       <div className="min-h-screen bg-[#F8F8F6] p-5 sm:p-7">
         <div className="mx-auto max-w-[1440px]">
           <div className="mb-5 flex items-center justify-between">
-            <div>
-              <p className="text-xs font-medium text-stone-500">{activeRestaurant?.name}</p>
-              <h1 className="font-display text-2xl font-semibold text-stone-900">
-                Kitchen Display System
-              </h1>
+            <div className="flex items-center gap-3">
+              <RestaurantLogo
+                logoUrl={activeRestaurant?.logoUrl}
+                name={activeRestaurant?.name}
+                size="md"
+              />
+              <div>
+                <p className="text-xs font-medium text-stone-500">{activeRestaurant?.name}</p>
+                <h1 className="font-display text-2xl font-semibold text-stone-900">
+                  Kitchen Display System
+                </h1>
+              </div>
             </div>
             <Link to="/dashboard">
               <Button variant="outline" size="sm">
